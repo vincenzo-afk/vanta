@@ -26,7 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ShareButton } from "@/components/ui/share-button";
-import { ChainOfThought, parseChainOfThought } from "@/components/ui/chain-of-thought";
+import { ThinkingBlocks, splitThinking } from "@/components/ui/thinking-blocks";
 
 
 interface Message {
@@ -44,10 +44,11 @@ interface Message {
   usedModelName?: string;
   provider?: string;
   providerName?: string;
-  // Chain of Thought fields
+  // Chain of Thought / Thinking fields
   thinking?: string;
   answer?: string;
-  hasCoT?: boolean;
+  hasThinking?: boolean;
+  thinkingTime?: number;
 }
 
 // Helper function to get greeting based on day of the week
@@ -227,7 +228,7 @@ export default function Home() {
           const cotResult = await cotResponse.json();
 
           if (cotResult.success) {
-            // Update message with CoT results
+            // Update message with Thinking results
             setMessages(prev => {
               const newMessages = [...prev];
               const lastMessage = newMessages[newMessages.length - 1];
@@ -236,9 +237,10 @@ export default function Home() {
                 lastMessage.content = cotResult.rawContent || cotResult.answer;
                 lastMessage.thinking = cotResult.thinking;
                 lastMessage.answer = cotResult.answer;
-                lastMessage.hasCoT = cotResult.hasCoT;
-                lastMessage.usedModel = "cot";
-                lastMessage.usedModelName = "Chain of Thought";
+                lastMessage.hasThinking = cotResult.hasThinking;
+                lastMessage.thinkingTime = cotResult.thinkingTime;
+                lastMessage.usedModel = "thinking";
+                lastMessage.usedModelName = "Deep Thinking";
                 lastMessage.providerName = cotResult.provider;
               }
               return [...newMessages];
@@ -682,11 +684,12 @@ export default function Home() {
                         >
                           {!msg.isLoading && (
                             msg.role === 'assistant' ? (
-                              // Check for Chain of Thought first
-                              msg.hasCoT && msg.thinking && msg.answer ? (
-                                <ChainOfThought
+                              // Check for Thinking blocks first (DeepSeek style)
+                              msg.hasThinking && msg.thinking && msg.answer ? (
+                                <ThinkingBlocks
                                   thinking={msg.thinking}
                                   answer={msg.answer}
+                                  thinkingTime={msg.thinkingTime || 3}
                                   isComplete={true}
                                 />
                               ) : msg.isImageGeneration ? (

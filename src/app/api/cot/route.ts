@@ -1,31 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_KEYS } from "@/lib/ai-config";
 
-// Chain of Thought System Prompt
-const COT_SYSTEM_PROMPT = `You are Vanta, an AI assistant that thinks step-by-step before answering.
+// DeepSeek-style Thinking System Prompt
+const THINKING_SYSTEM_PROMPT = `You are an AI assistant that always separates its internal reasoning from the final answer.
 
-When answering questions, use this exact format:
+For every user query:
 
-<thinking>
-Step 1: [Analyze the question in detail]
-Step 2: [Recall relevant knowledge and context]
-Step 3: [Logical step-by-step reasoning]
-Step 4: [Verify conclusions and check for errors]
-</thinking>
+1) First produce a section labeled exactly:
+THINKING_STATE:
+- Summarize your chain-of-thought: restate the problem, break it into parts, reason step by step, consider alternatives, and note assumptions and uncertainties.
+- Keep this as clear, numbered or bulleted text. Do NOT answer the question here.
 
-<answer>
-[Your final, clear, helpful answer here with emojis and formatting]
-</answer>
+2) Then produce a section labeled exactly:
+FINAL_ANSWER:
+- Give a concise, user-friendly answer.
+- Use emojis, formatting, and clear structure.
+- Refer back to key points from THINKING_STATE but do not repeat everything.
 
-Important:
-- Always use the <thinking> and <answer> tags
-- Be thorough in your reasoning steps
-- Use emojis and formatting in your final answer
-- If the question is simple, still show basic reasoning
-- Never skip the thinking section`;
+Always respond in this exact structure:
 
-// POST: Generate Chain-of-Thought response
+THINKING_STATE:
+[your detailed step-by-step reasoning]
+
+FINAL_ANSWER:
+[your final answer]`;
+
+// POST: Generate Thinking + Answer response
 export async function POST(request: NextRequest) {
+    const startTime = Date.now();
+
     try {
         const body = await request.json();
         const { query, context = "" } = body;
@@ -39,8 +42,8 @@ export async function POST(request: NextRequest) {
 
         // Build the prompt with context
         const fullPrompt = context
-            ? `Question: ${query}\n\nContext:\n${context}\n\nBegin your step-by-step thinking now.`
-            : `Question: ${query}\n\nBegin your step-by-step thinking now.`;
+            ? `Question: ${query}\n\nContext:\n${context}`
+            : `Question: ${query}`;
 
         // Try multiple providers
         const providers = [
@@ -54,14 +57,16 @@ export async function POST(request: NextRequest) {
             try {
                 const result = await provider.fn();
                 if (result.success && result.content) {
-                    // Parse the response to extract thinking and answer
-                    const parsed = parseCoTResponse(result.content);
+                    // Parse the response
+                    const parsed = splitThinking(result.content);
+                    const thinkingTime = Math.round((Date.now() - startTime) / 1000);
 
                     return NextResponse.json({
                         success: true,
                         thinking: parsed.thinking,
                         answer: parsed.answer,
-                        hasCoT: parsed.hasCoT,
+                        hasThinking: parsed.hasThinking,
+                        thinkingTime,
                         rawContent: result.content,
                         provider: provider.name,
                     });
@@ -78,18 +83,18 @@ export async function POST(request: NextRequest) {
             error: `All providers failed. Last error: ${lastError}`,
         });
     } catch (error) {
-        console.error("Chain of Thought error:", error);
+        console.error("Thinking API error:", error);
         return NextResponse.json(
             {
                 success: false,
-                error: error instanceof Error ? error.message : "CoT generation failed"
+                error: error instanceof Error ? error.message : "Thinking generation failed"
             },
             { status: 500 }
         );
     }
 }
 
-// Call Google AI for CoT
+// Call Google AI
 async function callGoogleAI(prompt: string): Promise<{ success: boolean; content?: string; error?: string }> {
     try {
         const response = await fetch(
@@ -104,7 +109,7 @@ async function callGoogleAI(prompt: string): Promise<{ success: boolean; content
                         parts: [{ text: prompt }]
                     }],
                     systemInstruction: {
-                        parts: [{ text: COT_SYSTEM_PROMPT }]
+                        parts: [{ text: THINKING_SYSTEM_PROMPT }]
                     },
                     generationConfig: {
                         temperature: 0.7,
@@ -128,7 +133,7 @@ async function callGoogleAI(prompt: string): Promise<{ success: boolean; content
     }
 }
 
-// Call OpenRouter for CoT
+// Call OpenRouter
 async function callOpenRouter(prompt: string): Promise<{ success: boolean; content?: string; error?: string }> {
     try {
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -140,7 +145,7 @@ async function callOpenRouter(prompt: string): Promise<{ success: boolean; conte
             body: JSON.stringify({
                 model: "google/gemma-2-9b-it:free",
                 messages: [
-                    { role: "system", content: COT_SYSTEM_PROMPT },
+                    { role: "system", content: THINKING_SYSTEM_PROMPT },
                     { role: "user", content: prompt }
                 ],
                 temperature: 0.7,
@@ -162,23 +167,21 @@ async function callOpenRouter(prompt: string): Promise<{ success: boolean; conte
     }
 }
 
-// Parse Chain of Thought response
-function parseCoTResponse(response: string): { thinking: string; answer: string; hasCoT: boolean } {
-    const thinkingMatch = response.match(/<thinking>([\s\S]*?)<\/thinking>/i);
-    const answerMatch = response.match(/<answer>([\s\S]*?)<\/answer>/i);
+// Parse thinking and answer from response
+function splitThinking(raw: string): { thinking: string; answer: string; hasThinking: boolean } {
+    const tIdx = raw.indexOf('THINKING_STATE:');
+    const aIdx = raw.indexOf('FINAL_ANSWER:');
 
-    if (thinkingMatch && answerMatch) {
-        return {
-            thinking: thinkingMatch[1].trim(),
-            answer: answerMatch[1].trim(),
-            hasCoT: true
-        };
+    if (tIdx === -1 || aIdx === -1) {
+        return { thinking: '', answer: raw, hasThinking: false };
     }
 
-    // Fallback - no structured CoT found
-    return {
-        thinking: '',
-        answer: response,
-        hasCoT: false
-    };
+    const thinking = raw
+        .slice(tIdx + 'THINKING_STATE:'.length, aIdx)
+        .trim();
+    const answer = raw
+        .slice(aIdx + 'FINAL_ANSWER:'.length)
+        .trim();
+
+    return { thinking, answer, hasThinking: true };
 }
