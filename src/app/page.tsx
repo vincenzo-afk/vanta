@@ -542,8 +542,8 @@ export default function Home() {
           </div>
 
           {/* Chat Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 relative">
-            <div className="max-w-4xl mx-auto space-y-4 relative z-10">
+          <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-6 md:px-8 md:py-8 relative scroll-smooth">
+            <div className="max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto space-y-4 sm:space-y-6 relative z-10">
               {messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full min-h-[60vh] text-center relative">
 
@@ -613,9 +613,9 @@ export default function Home() {
                           msg.role === 'assistant' && "ring-2 ring-purple-500/30"
                         )}
                       />
-                      <div className="flex flex-col gap-1 max-w-[80%]">
-                        <div className={cn("flex items-center gap-2", msg.role === 'user' && "justify-end")}>
-                          <span className="text-sm font-semibold text-white">
+                      <div className="flex flex-col gap-1 sm:gap-2 flex-1 min-w-0">
+                        <div className={cn("flex items-center gap-2 sm:gap-3", msg.role === 'user' && "justify-end")}>
+                          <span className="text-sm sm:text-base font-semibold text-white">
                             {msg.role === 'user' ? 'You' : 'Vanta'}
                           </span>
                           {msg.role === 'assistant' && !msg.isLoading && (
@@ -641,10 +641,10 @@ export default function Home() {
                           variant={msg.role === 'user' ? 'sent' : 'received'}
                           isLoading={msg.isLoading}
                           className={cn(
-                            "max-w-none",
+                            "max-w-none text-base sm:text-lg leading-relaxed",
                             msg.role === 'user'
-                              ? "bg-purple-600/90 text-white backdrop-blur-sm font-medium"
-                              : "" // AI messages are transparent now
+                              ? "bg-gradient-to-br from-purple-600 to-purple-700 text-white backdrop-blur-sm font-medium shadow-lg shadow-purple-500/20"
+                              : "text-gray-100" // AI messages are transparent
                           )}
                         >
                           {!msg.isLoading && (
@@ -707,20 +707,20 @@ export default function Home() {
                                         );
                                       }
                                     }
-                                    return part.trim() ? <p key={i} className="whitespace-pre-wrap mb-2">{part}</p> : null;
+                                    return part.trim() ? <p key={i} className="whitespace-pre-wrap mb-2 sm:mb-3 text-base sm:text-lg">{part}</p> : null;
                                   })}
                                 </div>
                               ) : (
                                 <TextGenerateEffect
                                   words={msg.content}
-                                  className="text-base"
-                                  duration={0.5}
+                                  className="text-base sm:text-lg leading-relaxed"
+                                  duration={0.4}
                                   filter={false}
                                 />
                               )
                             ) : (
                               // Clean user message by removing mode prefixes
-                              <div className="text-base">
+                              <div className="text-base sm:text-lg leading-relaxed">
                                 {msg.content
                                   .replace(/^\[Search\+Think\]\s*/i, '')
                                   .replace(/^\[Think\+Search\]\s*/i, '')
