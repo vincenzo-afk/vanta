@@ -4,7 +4,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { MessageLoading } from "@/components/ui/message-loading";
+import { MessageLoading, ThinkingShimmer } from "@/components/ui/message-loading";
 
 interface ChatBubbleProps {
     variant?: "sent" | "received"
@@ -70,7 +70,7 @@ export function ChatBubbleMessage({
             {isLoading ? (
                 <div className="flex items-center space-x-2 p-2 sm:p-3">
                     <MessageLoading />
-                    <span className="text-sm sm:text-base text-gray-400 ml-2">Thinking...</span>
+                    <ThinkingShimmer className="ml-2" />
                 </div>
             ) : (
                 children

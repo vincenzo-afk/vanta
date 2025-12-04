@@ -2,8 +2,9 @@
 
 import React, { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { Brain, ChevronDown, ChevronUp, Sparkles } from "lucide-react"
+import { Brain, ChevronDown, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { ShiningText } from "./shining-text"
 
 interface ThinkingBlocksProps {
     thinking: string
@@ -45,9 +46,16 @@ export function ThinkingBlocks({
                             <div className="p-1.5 rounded-lg bg-amber-500/20">
                                 <Brain className="h-4 w-4 text-amber-400" />
                             </div>
-                            <span className="text-sm font-medium text-neutral-300">
-                                {isComplete ? timeLabel : "Thinking..."}
-                            </span>
+                            {isComplete ? (
+                                <span className="text-sm font-medium text-neutral-300">
+                                    {timeLabel}
+                                </span>
+                            ) : (
+                                <ShiningText
+                                    text="Thinking..."
+                                    className="text-sm font-medium"
+                                />
+                            )}
                         </div>
                         <motion.div
                             animate={{ rotate: isExpanded ? 180 : 0 }}
