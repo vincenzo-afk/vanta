@@ -90,17 +90,31 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
         type: "text" as const,
     };
 
-    const filteredModels = filter === 'all'
-        ? models
-        : models.filter(m => m.type === filter);
+    // Sort and filter models
+    const sortedModels = [...models].sort((a, b) => {
+        if (a.id === 'vanta-best') return -1;
+        if (b.id === 'vanta-best') return 1;
+        return a.name.localeCompare(b.name);
+    });
 
-    // Group models by provider
+    const filteredModels = filter === 'all'
+        ? sortedModels
+        : sortedModels.filter(m => m.type === filter);
+
+    // Group models by provider (sorted alphabetically)
     const groupedModels = filteredModels.reduce((acc, model) => {
         const provider = model.providerName || model.provider;
         if (!acc[provider]) acc[provider] = [];
         acc[provider].push(model);
         return acc;
     }, {} as Record<string, AIModel[]>);
+
+    // Sort providers alphabetically, but keep Vanta first
+    const sortedProviders = Object.keys(groupedModels).sort((a, b) => {
+        if (a === 'Vanta') return -1;
+        if (b === 'Vanta') return 1;
+        return a.localeCompare(b);
+    });
 
     const isRateLimited = (modelId: string) => {
         const limit = rateLimitedModels[modelId];
@@ -208,12 +222,12 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                                     <Loader2 className="w-6 h-6 text-purple-400 animate-spin" />
                                 </div>
                             ) : (
-                                Object.entries(groupedModels).map(([provider, providerModels]) => (
+                                sortedProviders.map(provider => (
                                     <div key={provider} className="mb-3">
                                         <div className="px-2 py-1 text-xs font-medium text-white/40 uppercase tracking-wider">
                                             {provider}
                                         </div>
-                                        {providerModels.map(model => {
+                                        {groupedModels[provider].map(model => {
                                             const limited = isRateLimited(model.id);
                                             return (
                                                 <button

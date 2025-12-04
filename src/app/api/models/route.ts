@@ -203,23 +203,39 @@ export async function GET() {
             ...huggingFaceModels,
         ];
 
-        // Group models by type
-        const textModels = allModels.filter(m => m.type === 'text');
-        const imageModels = allModels.filter(m => m.type === 'image');
-        const videoModels = allModels.filter(m => m.type === 'video');
+        // Sort models alphabetically by name, but keep Vanta Best at top
+        const sortedModels = allModels.sort((a, b) => {
+            // Vanta Best always first
+            if (a.id === 'vanta-best') return -1;
+            if (b.id === 'vanta-best') return 1;
+            // Then sort alphabetically by name
+            return a.name.localeCompare(b.name);
+        });
 
-        // Group by provider
-        const byProvider: Record<string, typeof allModels> = {};
-        for (const model of allModels) {
+        // Group models by type
+        const textModels = sortedModels.filter(m => m.type === 'text');
+        const imageModels = sortedModels.filter(m => m.type === 'image');
+        const videoModels = sortedModels.filter(m => m.type === 'video');
+
+        // Group by provider (sorted)
+        const byProvider: Record<string, typeof sortedModels> = {};
+        for (const model of sortedModels) {
             if (!byProvider[model.provider]) {
                 byProvider[model.provider] = [];
             }
             byProvider[model.provider].push(model);
         }
 
+        // Sort providers alphabetically
+        const sortedProviders = Object.keys(byProvider).sort();
+        const sortedByProvider: Record<string, typeof sortedModels> = {};
+        for (const provider of sortedProviders) {
+            sortedByProvider[provider] = byProvider[provider];
+        }
+
         return NextResponse.json({
             success: true,
-            models: allModels.map(m => ({
+            models: sortedModels.map(m => ({
                 id: m.id,
                 name: m.name,
                 provider: m.provider,
@@ -241,15 +257,15 @@ export async function GET() {
                     name: 'HuggingFace',
                     type: 'multi',
                 },
-            ],
+            ].sort((a, b) => a.name.localeCompare(b.name)),
             counts: {
-                total: allModels.length,
+                total: sortedModels.length,
                 text: textModels.length,
                 image: imageModels.length,
                 video: videoModels.length,
                 huggingface: huggingFaceModels.length,
             },
-            byProvider,
+            byProvider: sortedByProvider,
             defaultModel: 'vanta-best',
         });
     } catch (error) {

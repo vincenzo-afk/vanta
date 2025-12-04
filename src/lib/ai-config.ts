@@ -35,6 +35,12 @@ export const API_KEYS = {
     SERP_AI: "***REMOVED***",
     GROK: "***REMOVED***",
     HUGGINGFACE: "***REMOVED***",
+    // Utility API Keys
+    IPGEOLOCATION: "***REMOVED***",
+    ALPHAVANTAGE: "***REMOVED***",
+    NEWS_API: "***REMOVED***",
+    EXCHANGERATE: "***REMOVED***",
+    PEXELS: "***REMOVED***",
 };
 
 // Provider Configurations
