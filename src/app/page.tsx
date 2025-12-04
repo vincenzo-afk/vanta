@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ShareButton } from "@/components/ui/share-button";
+import { ChainOfThought, parseChainOfThought } from "@/components/ui/chain-of-thought";
 
 
 interface Message {
@@ -43,6 +44,10 @@ interface Message {
   usedModelName?: string;
   provider?: string;
   providerName?: string;
+  // Chain of Thought fields
+  thinking?: string;
+  answer?: string;
+  hasCoT?: boolean;
 }
 
 // Helper function to get greeting based on day of the week
@@ -196,7 +201,7 @@ export default function Home() {
         }
       }
 
-      // If Think Mode is enabled, run inference
+      // If Think Mode is enabled, use Chain-of-Thought
       if (hasThink && cleanMessage.trim()) {
         setIsThinking(true);
         try {
@@ -204,31 +209,59 @@ export default function Home() {
             const newMessages = [...prev];
             const lastMessage = newMessages[newMessages.length - 1];
             if (lastMessage.isLoading) {
-              lastMessage.content = '🧠 Analyzing and thinking...';
+              lastMessage.content = '🧠 Thinking step-by-step...';
             }
             return [...newMessages];
           });
 
-          const thinkResponse = await fetch('/api/think', {
+          // Use Chain-of-Thought API
+          const cotResponse = await fetch('/api/cot', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: cleanMessage }),
+            body: JSON.stringify({
+              query: cleanMessage,
+              context: searchContext || ''
+            }),
           });
 
-          const thinkResult = await thinkResponse.json();
+          const cotResult = await cotResponse.json();
 
-          if (thinkResult.success && thinkResult.thinking) {
-            setCurrentThinking({
-              ...thinkResult.thinking,
-              query: cleanMessage,
+          if (cotResult.success) {
+            // Update message with CoT results
+            setMessages(prev => {
+              const newMessages = [...prev];
+              const lastMessage = newMessages[newMessages.length - 1];
+              if (lastMessage.isLoading) {
+                lastMessage.isLoading = false;
+                lastMessage.content = cotResult.rawContent || cotResult.answer;
+                lastMessage.thinking = cotResult.thinking;
+                lastMessage.answer = cotResult.answer;
+                lastMessage.hasCoT = cotResult.hasCoT;
+                lastMessage.usedModel = "cot";
+                lastMessage.usedModelName = "Chain of Thought";
+                lastMessage.providerName = cotResult.provider;
+              }
+              return [...newMessages];
             });
-            addToHistory({
-              ...thinkResult.thinking,
-              query: cleanMessage,
-            });
+
+            // Also update traditional thinking panel
+            if (cotResult.thinking) {
+              setCurrentThinking({
+                core_thought: cotResult.answer?.substring(0, 100) || "Analysis complete",
+                assumptions: [],
+                intentions: ["Answer user query with step-by-step reasoning"],
+                knowledge_gaps: [],
+                emotional_state: "Analytical",
+                confidence: 0.9,
+                query: cleanMessage,
+              });
+            }
+
+            setIsThinking(false);
+            return; // Exit early since we handled the response
           }
         } catch (error) {
-          console.error('Think inference error:', error);
+          console.error('Chain of Thought error:', error);
         } finally {
           setIsThinking(false);
         }
@@ -649,7 +682,14 @@ export default function Home() {
                         >
                           {!msg.isLoading && (
                             msg.role === 'assistant' ? (
-                              msg.isImageGeneration ? (
+                              // Check for Chain of Thought first
+                              msg.hasCoT && msg.thinking && msg.answer ? (
+                                <ChainOfThought
+                                  thinking={msg.thinking}
+                                  answer={msg.answer}
+                                  isComplete={true}
+                                />
+                              ) : msg.isImageGeneration ? (
                                 <div className="w-full max-w-md">
                                   <p className="mb-3">{msg.content}</p>
                                   <GeneratedMediaCard
