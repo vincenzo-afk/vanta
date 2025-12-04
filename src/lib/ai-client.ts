@@ -1,0 +1,543 @@
+// Multi-Provider AI Client
+// Handles routing requests to the correct provider
+
+import {
+    API_KEYS,
+    PREDEFINED_MODELS,
+    CAPABILITY_MODELS,
+    getModel,
+    AIModel
+} from "./ai-config";
+
+export interface ChatMessage {
+    role: "system" | "user" | "assistant";
+    content: string;
+}
+
+export interface AIRequest {
+    messages: ChatMessage[];
+    model?: string;
+    temperature?: number;
+    max_tokens?: number;
+}
+
+export interface AIResponse {
+    success: boolean;
+    content: string;
+    model: string;
+    modelName: string;
+    provider: string;
+    providerName: string;
+    usage?: {
+        prompt_tokens: number;
+        completion_tokens: number;
+        total_tokens: number;
+    };
+    error?: string;
+}
+
+// Detect user intent from message
+export function detectIntent(message: string): string {
+    const lowerMessage = message.toLowerCase();
+
+    // Search patterns
+    if (
+        lowerMessage.includes("search") ||
+        lowerMessage.includes("find") ||
+        lowerMessage.includes("latest") ||
+        lowerMessage.includes("news") ||
+        lowerMessage.includes("current") ||
+        lowerMessage.includes("today")
+    ) {
+        return "search";
+    }
+
+    // Coding patterns
+    if (
+        lowerMessage.includes("code") ||
+        lowerMessage.includes("function") ||
+        lowerMessage.includes("program") ||
+        lowerMessage.includes("debug") ||
+        lowerMessage.includes("error") ||
+        lowerMessage.includes("javascript") ||
+        lowerMessage.includes("python") ||
+        lowerMessage.includes("typescript") ||
+        lowerMessage.includes("react") ||
+        lowerMessage.includes("api") ||
+        lowerMessage.includes("fix")
+    ) {
+        return "coding";
+    }
+
+    // Creative patterns
+    if (
+        lowerMessage.includes("write") ||
+        lowerMessage.includes("story") ||
+        lowerMessage.includes("poem") ||
+        lowerMessage.includes("creative") ||
+        lowerMessage.includes("imagine")
+    ) {
+        return "creative";
+    }
+
+    // Analysis patterns
+    if (
+        lowerMessage.includes("analyze") ||
+        lowerMessage.includes("explain") ||
+        lowerMessage.includes("compare") ||
+        lowerMessage.includes("why") ||
+        lowerMessage.includes("how does") ||
+        lowerMessage.includes("detailed")
+    ) {
+        return "analysis";
+    }
+
+    // Image generation
+    if (
+        lowerMessage.includes("image") ||
+        lowerMessage.includes("picture") ||
+        lowerMessage.includes("draw") ||
+        lowerMessage.includes("generate") && !lowerMessage.includes("video") ||
+        lowerMessage.includes("create art") ||
+        lowerMessage.includes("illustration")
+    ) {
+        return "image";
+    }
+
+    // Video generation
+    if (
+        lowerMessage.includes("video") ||
+        lowerMessage.includes("animate") ||
+        lowerMessage.includes("animation")
+    ) {
+        return "video";
+    }
+
+    // Complex/long queries
+    if (message.length > 500) {
+        return "complex";
+    }
+
+    return "conversation";
+}
+
+// Select best model based on intent
+export function selectBestModel(intent: string): AIModel {
+    const modelIds = CAPABILITY_MODELS[intent] || CAPABILITY_MODELS.conversation;
+    const modelId = modelIds[0];
+    const model = getModel(modelId);
+
+    if (model) {
+        return model;
+    }
+
+    // Fallback to first text model
+    return PREDEFINED_MODELS.find(m => m.type === "text") || PREDEFINED_MODELS[1];
+}
+
+// Get provider for a model
+function getProviderForModel(modelId: string): string {
+    const model = getModel(modelId);
+    return model?.provider || "openrouter";
+}
+
+// Call OpenRouter API
+async function callOpenRouter(request: AIRequest, modelId: string): Promise<AIResponse> {
+    const model = getModel(modelId) || { id: modelId, name: modelId, provider: "openrouter", providerName: "OpenRouter", type: "text" as const };
+
+    try {
+        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.OPENROUTER}`,
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost:3000",
+                "X-Title": "Vanta",
+            },
+            body: JSON.stringify({
+                model: modelId,
+                messages: request.messages,
+                temperature: request.temperature ?? 0.7,
+                max_tokens: request.max_tokens ?? 2048,
+            }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        return {
+            success: true,
+            content: data.choices?.[0]?.message?.content || "",
+            model: modelId,
+            modelName: model.name,
+            provider: "openrouter",
+            providerName: "OpenRouter",
+            usage: data.usage,
+        };
+    } catch (error) {
+        return {
+            success: false,
+            content: "",
+            model: modelId,
+            modelName: model.name,
+            provider: "openrouter",
+            providerName: "OpenRouter",
+            error: error instanceof Error ? error.message : "Unknown error",
+        };
+    }
+}
+
+// Call Perplexity API
+async function callPerplexity(request: AIRequest, modelId: string): Promise<AIResponse> {
+    const model = getModel(modelId) || { id: modelId, name: modelId, provider: "perplexity", providerName: "Perplexity", type: "text" as const };
+
+    try {
+        const response = await fetch("https://api.perplexity.ai/chat/completions", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.PERPLEXITY}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                model: modelId,
+                messages: request.messages,
+                temperature: request.temperature ?? 0.7,
+                max_tokens: request.max_tokens ?? 2048,
+            }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        return {
+            success: true,
+            content: data.choices?.[0]?.message?.content || "",
+            model: modelId,
+            modelName: model.name,
+            provider: "perplexity",
+            providerName: "Perplexity",
+            usage: data.usage,
+        };
+    } catch (error) {
+        return {
+            success: false,
+            content: "",
+            model: modelId,
+            modelName: model.name,
+            provider: "perplexity",
+            providerName: "Perplexity",
+            error: error instanceof Error ? error.message : "Unknown error",
+        };
+    }
+}
+
+// Call Google AI API
+async function callGoogleAI(request: AIRequest, modelId: string): Promise<AIResponse> {
+    const model = getModel(modelId) || { id: modelId, name: modelId, provider: "google", providerName: "Google AI", type: "text" as const };
+
+    try {
+        // Convert messages to Google's format
+        const contents = request.messages
+            .filter(m => m.role !== "system")
+            .map(m => ({
+                role: m.role === "assistant" ? "model" : "user",
+                parts: [{ text: m.content }],
+            }));
+
+        const systemInstruction = request.messages.find(m => m.role === "system");
+
+        const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${API_KEYS.GOOGLE_AI}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    contents,
+                    systemInstruction: systemInstruction ? { parts: [{ text: systemInstruction.content }] } : undefined,
+                    generationConfig: {
+                        temperature: request.temperature ?? 0.7,
+                        maxOutputTokens: request.max_tokens ?? 2048,
+                    },
+                }),
+            }
+        );
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+
+        return {
+            success: true,
+            content,
+            model: modelId,
+            modelName: model.name,
+            provider: "google",
+            providerName: "Google AI",
+            usage: data.usageMetadata ? {
+                prompt_tokens: data.usageMetadata.promptTokenCount || 0,
+                completion_tokens: data.usageMetadata.candidatesTokenCount || 0,
+                total_tokens: data.usageMetadata.totalTokenCount || 0,
+            } : undefined,
+        };
+    } catch (error) {
+        return {
+            success: false,
+            content: "",
+            model: modelId,
+            modelName: model.name,
+            provider: "google",
+            providerName: "Google AI",
+            error: error instanceof Error ? error.message : "Unknown error",
+        };
+    }
+}
+
+// Call xAI Grok API
+async function callGrok(request: AIRequest, modelId: string): Promise<AIResponse> {
+    const model = getModel(modelId) || { id: modelId, name: modelId, provider: "grok", providerName: "xAI", type: "text" as const };
+
+    try {
+        const response = await fetch("https://api.x.ai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.GROK}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                model: modelId,
+                messages: request.messages,
+                temperature: request.temperature ?? 0.7,
+                max_tokens: request.max_tokens ?? 2048,
+            }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        return {
+            success: true,
+            content: data.choices?.[0]?.message?.content || "",
+            model: modelId,
+            modelName: model.name,
+            provider: "grok",
+            providerName: "xAI",
+            usage: data.usage,
+        };
+    } catch (error) {
+        return {
+            success: false,
+            content: "",
+            model: modelId,
+            modelName: model.name,
+            provider: "grok",
+            providerName: "xAI",
+            error: error instanceof Error ? error.message : "Unknown error",
+        };
+    }
+}
+
+// Main function to generate text with any provider
+export async function generateTextMultiProvider(request: AIRequest): Promise<AIResponse> {
+    let modelId = request.model || "vanta-best";
+    let selectedModel: AIModel;
+
+    // Handle Vanta Best model selection
+    if (modelId === "vanta-best") {
+        const lastUserMessage = request.messages.filter(m => m.role === "user").pop();
+        const intent = lastUserMessage ? detectIntent(lastUserMessage.content) : "conversation";
+
+        // Return special response for image/video intents
+        if (intent === "image") {
+            return {
+                success: true,
+                content: "",
+                model: "vanta-image-router",
+                modelName: "FLUX Schnell",
+                provider: "fal",
+                providerName: "Fal.ai",
+                usage: undefined,
+            };
+        }
+
+        if (intent === "video") {
+            return {
+                success: true,
+                content: "",
+                model: "vanta-video-router",
+                modelName: "MiniMax Video",
+                provider: "fal",
+                providerName: "Fal.ai",
+                usage: undefined,
+            };
+        }
+
+        selectedModel = selectBestModel(intent);
+        modelId = selectedModel.id;
+    } else {
+        selectedModel = getModel(modelId) || {
+            id: modelId,
+            name: modelId,
+            provider: "openrouter",
+            providerName: "OpenRouter",
+            type: "text" as const
+        };
+    }
+
+    // Add system message if not present
+    const messagesWithSystem = request.messages[0]?.role === "system"
+        ? request.messages
+        : [
+            {
+                role: "system" as const,
+                content: `You are Vanta, a highly advanced, friendly, and expressive AI assistant.
+
+Your job is to give answers that are extremely clear, well-structured, emoji-enhanced, human-like, helpful and detailed.
+
+RESPONSE STYLE RULES:
+
+1. Use emojis in headings and lists naturally (not too many).
+2. Use **bold text** for important points using double asterisks.
+3. Use clear section titles with emojis like: Overview, Steps, Example, Tips.
+4. Use spacious formatting with short paragraphs and line breaks.
+5. Give long, detailed explanations unless the user asks for short.
+
+6. Provide examples whenever helpful.
+7. Be friendly, warm, conversational - never robotic or stiff.
+8. Avoid one-line answers; always expand and explain.
+9. Make responses visually clean and easy to read.
+10. When writing code, ALWAYS use markdown code blocks with language tags.
+
+STRUCTURE TEMPLATE: Start with friendly intro, add section titles with emojis, use bold labels and spacing, add examples, end with offer to help.
+
+TONE: Human-like, calm, confident, supportive, encouraging.
+• Warm but not informal.
+• Clear, structured, and explanatory.
+• Very similar to ChatGPT’s natural answering style.
+
+Every answer must look like a normal message placed directly in the chat, blending with the UI, not inside a bubble or formatted block.
+
+If the user asks a question (like “what is YouTube”), respond with:
+
+Title
+Short explanation paragraph
+Optional helpful details in bullet points
+Clean spacing
+No background shading
+No markdown
+No formatting blocks
+
+Always follow this style, no exceptions.`,
+            },
+            ...request.messages,
+        ];
+
+    const requestWithSystem = { ...request, messages: messagesWithSystem };
+
+    // Route to the correct provider
+    const provider = selectedModel.provider;
+
+    switch (provider) {
+        case "perplexity":
+            return await callPerplexity(requestWithSystem, modelId);
+        case "google":
+            return await callGoogleAI(requestWithSystem, modelId);
+        case "grok":
+            return await callGrok(requestWithSystem, modelId);
+        case "openrouter":
+        default:
+            return await callOpenRouter(requestWithSystem, modelId);
+    }
+}
+
+// Fetch models from all providers
+export async function fetchAllModels(): Promise<AIModel[]> {
+    const allModels: AIModel[] = [...PREDEFINED_MODELS];
+
+    // Try to fetch from OpenRouter
+    try {
+        const response = await fetch("https://openrouter.ai/api/v1/models", {
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.OPENROUTER}`,
+            },
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            const freeModels = data.data
+                ?.filter((m: any) => m.pricing?.prompt === "0" && m.pricing?.completion === "0")
+                .slice(0, 10)
+                .map((m: any) => ({
+                    id: m.id,
+                    name: m.name || m.id.split("/")[1],
+                    provider: "openrouter",
+                    providerName: "OpenRouter",
+                    type: "text" as const,
+                    contextLength: m.context_length,
+                    isFree: true,
+                }));
+
+            // Add unique models
+            if (freeModels) {
+                for (const model of freeModels) {
+                    if (!allModels.some(m => m.id === model.id)) {
+                        allModels.push(model);
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.error("Failed to fetch OpenRouter models:", e);
+    }
+
+    // Try to fetch from Google AI
+    try {
+        const response = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models?key=${API_KEYS.GOOGLE_AI}`
+        );
+
+        if (response.ok) {
+            const data = await response.json();
+            const googleModels = data.models
+                ?.filter((m: any) => m.supportedGenerationMethods?.includes("generateContent"))
+                .slice(0, 5)
+                .map((m: any) => ({
+                    id: m.name.replace("models/", ""),
+                    name: m.displayName || m.name.replace("models/", ""),
+                    provider: "google",
+                    providerName: "Google AI",
+                    type: "text" as const,
+                    description: m.description,
+                }));
+
+            if (googleModels) {
+                for (const model of googleModels) {
+                    if (!allModels.some(m => m.id === model.id)) {
+                        allModels.push(model);
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.error("Failed to fetch Google AI models:", e);
+    }
+
+    return allModels;
+}

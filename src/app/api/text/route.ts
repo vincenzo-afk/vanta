@@ -1,0 +1,116 @@
+import { NextRequest, NextResponse } from "next/server";
+import { generateTextMultiProvider, fetchAllModels, detectIntent } from "@/lib/ai-client";
+import { PREDEFINED_MODELS } from "@/lib/ai-config";
+
+// GET: Fetch all available models from all providers
+export async function GET() {
+    try {
+        const models = await fetchAllModels();
+
+        return NextResponse.json({
+            success: true,
+            models: models.map(m => ({
+                id: m.id,
+                name: m.name,
+                provider: m.provider,
+                providerName: m.providerName,
+                type: m.type,
+                description: m.description,
+                isFree: m.isFree,
+                capabilities: m.capabilities,
+            })),
+            defaultModel: "vanta-best",
+        });
+    } catch (error) {
+        console.error("Error fetching models:", error);
+        return NextResponse.json({
+            success: true,
+            models: PREDEFINED_MODELS.map(m => ({
+                id: m.id,
+                name: m.name,
+                provider: m.provider,
+                providerName: m.providerName,
+                type: m.type,
+                description: m.description,
+                isFree: m.isFree,
+                capabilities: m.capabilities,
+            })),
+            defaultModel: "vanta-best",
+        });
+    }
+}
+
+// POST: Generate text using the multi-provider system
+export async function POST(request: NextRequest) {
+    try {
+        const body = await request.json();
+        const { messages, model, temperature, max_tokens } = body;
+
+        if (!messages || !Array.isArray(messages) || messages.length === 0) {
+            return NextResponse.json(
+                { error: "Messages array is required" },
+                { status: 400 }
+            );
+        }
+
+        // Detect intent for routing
+        const lastUserMessage = messages.filter((m: { role: string }) => m.role === "user").pop();
+        const intent = detectIntent(lastUserMessage?.content || "");
+
+        // Generate response using multi-provider system
+        const result = await generateTextMultiProvider({
+            messages,
+            model: model || "vanta-best",
+            temperature,
+            max_tokens,
+        });
+
+        // Check if this is an image/video routing response
+        if (result.model === "vanta-image-router") {
+            return NextResponse.json({
+                success: true,
+                content: "",
+                model: result.model,
+                modelName: result.modelName,
+                provider: result.provider,
+                providerName: result.providerName,
+                intent: "image",
+                requiresGeneration: true,
+            });
+        }
+
+        if (result.model === "vanta-video-router") {
+            return NextResponse.json({
+                success: true,
+                content: "",
+                model: result.model,
+                modelName: result.modelName,
+                provider: result.provider,
+                providerName: result.providerName,
+                intent: "video",
+                requiresGeneration: true,
+            });
+        }
+
+        return NextResponse.json({
+            success: result.success,
+            content: result.content,
+            model: result.model,
+            modelName: result.modelName,
+            provider: result.provider,
+            providerName: result.providerName,
+            usage: result.usage,
+            intent,
+            error: result.error,
+        });
+    } catch (error) {
+        console.error("Text generation error:", error);
+        return NextResponse.json(
+            {
+                success: false,
+                error: error instanceof Error ? error.message : "Text generation failed"
+            },
+            { status: 500 }
+        );
+    }
+}
