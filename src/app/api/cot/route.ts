@@ -1,29 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_KEYS } from "@/lib/ai-config";
 
-// DeepSeek-style Thinking System Prompt
-const THINKING_SYSTEM_PROMPT = `You are an AI assistant that always separates its internal reasoning from the final answer.
+// Simple Thinking Line System Prompt
+const THINKING_SYSTEM_PROMPT = `You are an AI assistant that always shows its thinking briefly before the final answer.
 
-For every user query:
+For every user query, respond in this exact structure:
 
-1) First produce a section labeled exactly:
-THINKING_STATE:
-- Summarize your chain-of-thought: restate the problem, break it into parts, reason step by step, consider alternatives, and note assumptions and uncertainties.
-- Keep this as clear, numbered or bulleted text. Do NOT answer the question here.
+[THINKING_LINE]
+A one-sentence summary of how you are interpreting the user's question and what approach you will take.
 
-2) Then produce a section labeled exactly:
-FINAL_ANSWER:
-- Give a concise, user-friendly answer.
-- Use emojis, formatting, and clear structure.
-- Refer back to key points from THINKING_STATE but do not repeat everything.
+[ANSWER]
+Your full explanation and final answer for the user. Use emojis, formatting, and clear structure.
 
-Always respond in this exact structure:
-
-THINKING_STATE:
-[your detailed step-by-step reasoning]
-
-FINAL_ANSWER:
-[your final answer]`;
+Rules:
+- THINKING_LINE must be short (1-2 sentences max).
+- Do not include extra headings or labels inside the text.
+- ANSWER should be clear, helpful, and user-friendly.
+- Never omit either section.`;
 
 // POST: Generate Thinking + Answer response
 export async function POST(request: NextRequest) {
@@ -58,12 +51,12 @@ export async function POST(request: NextRequest) {
                 const result = await provider.fn();
                 if (result.success && result.content) {
                     // Parse the response
-                    const parsed = splitThinking(result.content);
+                    const parsed = parseThinkingAndAnswer(result.content);
                     const thinkingTime = Math.round((Date.now() - startTime) / 1000);
 
                     return NextResponse.json({
                         success: true,
-                        thinking: parsed.thinking,
+                        thinkingLine: parsed.thinkingLine,
                         answer: parsed.answer,
                         hasThinking: parsed.hasThinking,
                         thinkingTime,
@@ -167,21 +160,36 @@ async function callOpenRouter(prompt: string): Promise<{ success: boolean; conte
     }
 }
 
-// Parse thinking and answer from response
-function splitThinking(raw: string): { thinking: string; answer: string; hasThinking: boolean } {
+// Parse thinking line and answer from response
+function parseThinkingAndAnswer(raw: string): { thinkingLine: string; answer: string; hasThinking: boolean } {
+    const lines = raw.trim().split('\n');
+
+    // Check for [THINKING_LINE] format
+    if (raw.includes('[THINKING_LINE]') || raw.includes('[ANSWER]')) {
+        const thinkingLine = lines[0].replace(/^\[THINKING_LINE\]\s*/i, '').trim();
+        const answer = lines.slice(1).join('\n').replace(/^\[ANSWER\]\s*/i, '').trim();
+        return { thinkingLine, answer, hasThinking: true };
+    }
+
+    // Check for THINKING_STATE format (fallback)
     const tIdx = raw.indexOf('THINKING_STATE:');
     const aIdx = raw.indexOf('FINAL_ANSWER:');
 
-    if (tIdx === -1 || aIdx === -1) {
-        return { thinking: '', answer: raw, hasThinking: false };
+    if (tIdx !== -1 && aIdx !== -1) {
+        const thinking = raw.slice(tIdx + 'THINKING_STATE:'.length, aIdx).trim();
+        const thinkingLine = thinking.split('.')[0] + '.';
+        const answer = raw.slice(aIdx + 'FINAL_ANSWER:'.length).trim();
+        return { thinkingLine, answer, hasThinking: true };
     }
 
-    const thinking = raw
-        .slice(tIdx + 'THINKING_STATE:'.length, aIdx)
-        .trim();
-    const answer = raw
-        .slice(aIdx + 'FINAL_ANSWER:'.length)
-        .trim();
+    // No structured format - use first line as thinking
+    if (lines.length > 1) {
+        return {
+            thinkingLine: lines[0].substring(0, 100),
+            answer: lines.slice(1).join('\n'),
+            hasThinking: true
+        };
+    }
 
-    return { thinking, answer, hasThinking: true };
+    return { thinkingLine: '', answer: raw, hasThinking: false };
 }

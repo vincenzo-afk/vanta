@@ -26,7 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ShareButton } from "@/components/ui/share-button";
-import { ThinkingBlocks, splitThinking } from "@/components/ui/thinking-blocks";
+import { ThoughtBubble, parseThinkingAndAnswer } from "@/components/ui/thought-bubble";
 
 
 interface Message {
@@ -45,7 +45,9 @@ interface Message {
   provider?: string;
   providerName?: string;
   // Chain of Thought / Thinking fields
+  // Chain of Thought / Thinking fields
   thinking?: string;
+  thinkingLine?: string;
   answer?: string;
   hasThinking?: boolean;
   thinkingTime?: number;
@@ -235,7 +237,7 @@ export default function Home() {
               if (lastMessage.isLoading) {
                 lastMessage.isLoading = false;
                 lastMessage.content = cotResult.rawContent || cotResult.answer;
-                lastMessage.thinking = cotResult.thinking;
+                lastMessage.thinkingLine = cotResult.thinkingLine;
                 lastMessage.answer = cotResult.answer;
                 lastMessage.hasThinking = cotResult.hasThinking;
                 lastMessage.thinkingTime = cotResult.thinkingTime;
@@ -684,13 +686,11 @@ export default function Home() {
                         >
                           {!msg.isLoading && (
                             msg.role === 'assistant' ? (
-                              // Check for Thinking blocks first (DeepSeek style)
-                              msg.hasThinking && msg.thinking && msg.answer ? (
-                                <ThinkingBlocks
-                                  thinking={msg.thinking}
+                              // Check for Thinking bubble first (Single bubble style)
+                              msg.hasThinking && msg.thinkingLine && msg.answer ? (
+                                <ThoughtBubble
+                                  thinkingLine={msg.thinkingLine}
                                   answer={msg.answer}
-                                  thinkingTime={msg.thinkingTime || 3}
-                                  isComplete={true}
                                 />
                               ) : msg.isImageGeneration ? (
                                 <div className="w-full max-w-md">
