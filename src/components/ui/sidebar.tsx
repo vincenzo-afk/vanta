@@ -123,7 +123,7 @@ export const DesktopSidebar = ({
   return (
     <motion.div
       className={cn(
-        "h-full hidden md:flex md:flex-col bg-neutral-900/95 backdrop-blur-xl border-r border-white/5 flex-shrink-0 relative",
+        "h-full hidden md:flex md:flex-col bg-neutral-900 border-r border-white/10 flex-shrink-0 relative z-40",
         className
       )}
       initial={false}
@@ -183,7 +183,7 @@ export const MobileSidebar = ({
       <div
         className={cn(
           "h-14 px-4 flex flex-row md:hidden items-center justify-between",
-          "bg-neutral-900/95 backdrop-blur-xl border-b border-white/5 w-full"
+          "bg-neutral-900 border-b border-white/10 w-full z-50"
         )}
         {...props}
       >
@@ -226,10 +226,13 @@ export const MobileSidebar = ({
               }}
               className={cn(
                 "fixed left-0 top-0 h-full w-[280px] z-[100] md:hidden",
-                "bg-neutral-900/98 backdrop-blur-xl border-r border-white/5",
+                "bg-neutral-900 border-r border-white/10",
                 "flex flex-col",
                 className
               )}
+              style={{
+                boxShadow: '4px 0 20px rgba(0, 0, 0, 0.5)'
+              }}
             >
               {/* Mobile Sidebar Header */}
               <div className="flex items-center justify-between px-4 py-4 border-b border-white/5">
