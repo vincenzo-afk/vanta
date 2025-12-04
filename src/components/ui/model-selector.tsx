@@ -108,7 +108,7 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
     };
 
     return (
-        <div ref={dropdownRef} className={cn("relative", className)}>
+        <div ref={dropdownRef} className={cn("relative z-[100]", className)}>
             {/* Trigger Button */}
             <button
                 onClick={() => setIsOpen(!isOpen)}
@@ -153,11 +153,15 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                         exit={{ opacity: 0, y: -10, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
                         className={cn(
-                            "absolute bottom-full left-0 mb-2 z-50",
+                            "absolute bottom-full left-0 mb-2 z-[200]",
                             "w-80 max-h-[400px] overflow-hidden",
-                            "bg-gray-900/95 backdrop-blur-xl",
-                            "border border-white/10 rounded-xl shadow-2xl"
+                            "bg-neutral-900 backdrop-blur-none",
+                            "border border-white/20 rounded-xl shadow-2xl",
+                            "ring-1 ring-black/50"
                         )}
+                        style={{
+                            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255,255,255,0.1)'
+                        }}
                     >
                         {/* Header */}
                         <div className="p-3 border-b border-white/10">
