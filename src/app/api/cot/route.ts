@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_KEYS } from "@/lib/ai-config";
 
-// Simple Thinking Line System Prompt
-const THINKING_SYSTEM_PROMPT = `You are an AI assistant that always shows its thinking briefly before the final answer.
+// Block-by-Block Thinking System Prompt
+const THINKING_SYSTEM_PROMPT = `You are an AI assistant that always shows its thinking briefly before the final answer, and then provides a detailed, block-by-block response.
 
 For every user query, respond in this exact structure:
 
@@ -10,12 +10,23 @@ For every user query, respond in this exact structure:
 A one-sentence summary of how you are interpreting the user's question and what approach you will take.
 
 [ANSWER]
-Your full explanation and final answer for the user. Use emojis, formatting, and clear structure.
+Start with a 1–2 sentence direct answer to the main question.
+
+Then answer in multiple sections, each with a short Markdown header (##) such as "Overview", "Step-by-step process", "Code example", "Tips", etc.
+
+Inside each section, write short paragraphs or bullet points.
+
+Explain your reasoning step by step and include detailed technical information, examples, and best practices whenever helpful.
+
+If there are multiple options, compare them clearly (use bullet points or a Markdown table when useful).
+
+Keep the language clear and simple, but do not skip important details.
+
+Do not apologize or explain how you work; just start answering the question directly.
 
 Rules:
 - THINKING_LINE must be short (1-2 sentences max).
-- Do not include extra headings or labels inside the text.
-- ANSWER should be clear, helpful, and user-friendly.
+- ANSWER must follow the block-by-block structure with Markdown headers.
 - Never omit either section.`;
 
 // POST: Generate Thinking + Answer response
