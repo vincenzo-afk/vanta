@@ -35,6 +35,12 @@ export const API_KEYS = {
     SERP_AI: "bd2f0c27a82de5b969dee90257a6da47186fc13708e4e8708731dbdcb0406cf2",
     GROK: "xai-7d1nC9wf3adVN95sea9PbHhHxsCHWbxtC8Ic1X9QgjKHG0qmfjZyh1g6dTFZJKPBGdKlNkTONr9bN3e4",
     HUGGINGFACE: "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",
+    // Utility API Keys
+    IPGEOLOCATION: "3566b5ce58fc49e09e01f2d3a3456d95",
+    ALPHAVANTAGE: "D4KCQCZI0NLPV3JP",
+    NEWS_API: "2d6f38d7f2704ba896833aab20ff02f4",
+    EXCHANGERATE: "a3fea27ddd7d9d52a0bdd181",
+    PEXELS: "scDdFmvEltqHHF5Br7zLb28TKgZdRErV1QeQEGdSy4SDMp3cCeN4tmcu",
 };
 
 // Provider Configurations
