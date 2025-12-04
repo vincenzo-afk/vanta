@@ -141,10 +141,26 @@ export async function POST(request: NextRequest) {
         }
     } catch (error) {
         console.error("Image generation error:", error);
+
+        // Check for rate limit errors
+        const errorMessage = error instanceof Error ? error.message : "Image generation failed";
+        const isRateLimit = errorMessage.includes("429") ||
+            errorMessage.toLowerCase().includes("rate limit") ||
+            errorMessage.toLowerCase().includes("quota exceeded");
+
+        if (isRateLimit) {
+            return NextResponse.json({
+                success: false,
+                content: "Today's free limit reached. Please try again tomorrow or upgrade your plan.",
+                error: "Today's free limit reached",
+                isRateLimit: true
+            });
+        }
+
         return NextResponse.json(
             {
                 success: false,
-                error: error instanceof Error ? error.message : "Image generation failed"
+                error: errorMessage
             },
             { status: 500 }
         );
