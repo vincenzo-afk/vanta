@@ -1,4 +1,9 @@
-// @hidden
+"use client"
+
+import { cn } from "@/lib/utils"
+import { TextShimmer } from "./text-shimmer"
+
+// Bouncing dots loader
 function MessageLoading() {
     return (
         <svg
@@ -44,4 +49,51 @@ function MessageLoading() {
     );
 }
 
-export { MessageLoading };
+// Shimmer text for code generation
+interface CodeGeneratingProps {
+    className?: string
+}
+
+function CodeGenerating({ className }: CodeGeneratingProps) {
+    return (
+        <div className={cn("flex items-center gap-2", className)}>
+            <TextShimmer
+                className="font-mono text-sm"
+                duration={1.5}
+            >
+                Generating code...
+            </TextShimmer>
+        </div>
+    )
+}
+
+// Shimmer text for thinking state
+function ThinkingShimmer({ className }: { className?: string }) {
+    return (
+        <TextShimmer
+            className={cn("font-medium text-sm", className)}
+            duration={2}
+        >
+            Thinking deeply...
+        </TextShimmer>
+    )
+}
+
+// General loading shimmer
+interface LoadingShimmerProps {
+    text?: string
+    className?: string
+}
+
+function LoadingShimmer({ text = "Processing...", className }: LoadingShimmerProps) {
+    return (
+        <TextShimmer
+            className={cn("text-sm", className)}
+            duration={1.5}
+        >
+            {text}
+        </TextShimmer>
+    )
+}
+
+export { MessageLoading, CodeGenerating, ThinkingShimmer, LoadingShimmer };
