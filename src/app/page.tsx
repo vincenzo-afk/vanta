@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/table";
 import { ShareButton } from "@/components/ui/share-button";
 import { ThoughtBubble, parseThinkingAndAnswer } from "@/components/ui/thought-bubble";
+import { FullPageChat } from "@/components/ui/fullpage-chat";
 
 
 interface Message {
@@ -45,12 +46,13 @@ interface Message {
   provider?: string;
   providerName?: string;
   // Chain of Thought / Thinking fields
-  // Chain of Thought / Thinking fields
   thinking?: string;
   thinkingLine?: string;
   answer?: string;
   hasThinking?: boolean;
   thinkingTime?: number;
+  searchContext?: string; // Stores search results context
+  hasSearch?: boolean; // Whether search was used
 }
 
 // Helper function to get greeting based on day of the week
@@ -134,6 +136,7 @@ export default function Home() {
 
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [useFullPageChat, setUseFullPageChat] = useState(true); // Full page snap scroll mode
   const [showSettings, setShowSettings] = useState(false);
 
   // Use zustand store for models and think mode
@@ -415,6 +418,8 @@ export default function Home() {
             lastMessage.usedModelName = textResult.modelName;
             lastMessage.provider = textResult.provider;
             lastMessage.providerName = textResult.providerName;
+            lastMessage.hasSearch = hasSearch; // Track if search was used
+            lastMessage.searchContext = searchContext || undefined;
           }
           return [...newMessages];
         });
@@ -632,6 +637,13 @@ export default function Home() {
 
 
                 </div>
+              ) : useFullPageChat ? (
+                <FullPageChat
+                  messages={messages}
+                  onCopy={handleCopyMessage}
+                  onRegenerate={handleRegenerateResponse}
+                  className="absolute inset-0"
+                />
               ) : (
                 <div className="space-y-6 py-4">
                   {messages.map((msg, idx) => (
