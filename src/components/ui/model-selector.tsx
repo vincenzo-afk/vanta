@@ -44,28 +44,69 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
         setModels,
         setSelectedModel,
         setModelsLoading,
-        isModelAvailable
     } = useThinkingStore();
 
     const [isOpen, setIsOpen] = React.useState(false);
     const [filter, setFilter] = React.useState<'all' | 'text' | 'image' | 'video'>('all');
     const dropdownRef = React.useRef<HTMLDivElement>(null);
+    const buttonRef = React.useRef<HTMLButtonElement>(null);
+    const [dropdownPosition, setDropdownPosition] = React.useState({ top: 0, left: 0, width: 320 });
 
     // Fetch models on mount
     React.useEffect(() => {
         fetchModels();
     }, []);
 
+    // Update dropdown position when opened
+    React.useEffect(() => {
+        if (isOpen && buttonRef.current) {
+            const rect = buttonRef.current.getBoundingClientRect();
+            // Calculate position to keep it on screen
+            const windowHeight = window.innerHeight;
+            const dropdownHeight = 400; // Max height
+
+            let top = rect.bottom + 8;
+            // If it would go off screen, show it above
+            if (top + dropdownHeight > windowHeight) {
+                top = rect.top - dropdownHeight - 8;
+            }
+
+            setDropdownPosition({
+                top,
+                left: rect.left,
+                width: 320
+            });
+        }
+    }, [isOpen]);
+
     // Close on outside click
     React.useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+            if (
+                dropdownRef.current &&
+                !dropdownRef.current.contains(event.target as Node) &&
+                buttonRef.current &&
+                !buttonRef.current.contains(event.target as Node)
+            ) {
                 setIsOpen(false);
             }
         };
+
+        // Handle scroll to update position or close
+        const handleScroll = () => {
+            if (isOpen) setIsOpen(false);
+        };
+
         document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
+        window.addEventListener("scroll", handleScroll, true);
+        window.addEventListener("resize", handleScroll);
+
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+            window.removeEventListener("scroll", handleScroll, true);
+            window.removeEventListener("resize", handleScroll);
+        };
+    }, [isOpen]);
 
     const fetchModels = async () => {
         setModelsLoading(true);
@@ -122,9 +163,10 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
     };
 
     return (
-        <div ref={dropdownRef} className={cn("relative z-[100]", className)}>
+        <div className={cn("relative", className)}>
             {/* Trigger Button */}
             <button
+                ref={buttonRef}
                 onClick={() => setIsOpen(!isOpen)}
                 className={cn(
                     "flex items-center gap-2 rounded-lg transition-all duration-200",
@@ -158,34 +200,41 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                 )} />
             </button>
 
-            {/* Dropdown Menu */}
+            {/* Dropdown Menu - Portal-like behavior with fixed positioning */}
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
-                        initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                        ref={dropdownRef}
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.95 }}
                         transition={{ duration: 0.15 }}
                         className={cn(
-                            "absolute bottom-full left-0 mb-2 z-[200]",
-                            "w-80 max-h-[400px] overflow-hidden",
-                            "bg-neutral-900 backdrop-blur-none",
-                            "border border-white/20 rounded-xl shadow-2xl",
+                            "fixed z-[9999] overflow-hidden",
+                            "bg-[#1F2023]", // Solid background
+                            "border border-white/10 rounded-xl shadow-2xl",
                             "ring-1 ring-black/50"
                         )}
                         style={{
+                            top: dropdownPosition.top,
+                            left: dropdownPosition.left,
+                            width: dropdownPosition.width,
+                            maxHeight: '400px',
                             boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255,255,255,0.1)'
                         }}
                     >
                         {/* Header */}
-                        <div className="p-3 border-b border-white/10">
+                        <div className="p-3 border-b border-white/10 bg-[#1F2023]">
                             <div className="flex items-center justify-between mb-2">
                                 <h3 className="text-sm font-semibold text-white flex items-center gap-2">
                                     <Brain className="w-4 h-4 text-purple-400" />
                                     Select Model
                                 </h3>
                                 <button
-                                    onClick={fetchModels}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        fetchModels();
+                                    }}
                                     disabled={modelsLoading}
                                     className="p-1 rounded hover:bg-white/10 transition-colors"
                                 >
@@ -201,7 +250,10 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                                 {(['all', 'text', 'image', 'video'] as const).map(type => (
                                     <button
                                         key={type}
-                                        onClick={() => setFilter(type)}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setFilter(type);
+                                        }}
                                         className={cn(
                                             "px-2 py-1 text-xs rounded-md transition-colors",
                                             filter === type
@@ -216,7 +268,7 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                         </div>
 
                         {/* Models List */}
-                        <div className="overflow-y-auto max-h-[300px] p-2">
+                        <div className="overflow-y-auto max-h-[300px] p-2 bg-[#1F2023]">
                             {modelsLoading ? (
                                 <div className="flex items-center justify-center py-8">
                                     <Loader2 className="w-6 h-6 text-purple-400 animate-spin" />
@@ -298,7 +350,7 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                         </div>
 
                         {/* Footer */}
-                        <div className="p-2 border-t border-white/10 bg-black/20">
+                        <div className="p-2 border-t border-white/10 bg-[#151619]">
                             <p className="text-[10px] text-white/30 text-center">
                                 {models.length} models • {Object.keys(groupedModels).length} providers
                             </p>
