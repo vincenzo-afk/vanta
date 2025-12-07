@@ -5,10 +5,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     Search, MessageSquare, Mic, Sparkles, FolderKanban, History,
     Settings, ChevronDown, ChevronUp, Plus, ChevronLeft, ChevronRight,
-    X, Menu, Trash2
+    X, Menu, Trash2, ImageIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useChatHistoryStore, groupSessionsByDate, ChatSession } from "@/lib/useChatHistoryStore";
+import { useImageGalleryStore, GeneratedImage } from "@/lib/useImageGalleryStore";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -23,9 +24,11 @@ export function AppSidebar({ onNewChat, onSelectSession, onOpenSettings, current
     const [isOpen, setIsOpen] = useState(true);
     const [isPinned, setIsPinned] = useState(true);
     const [isHistoryExpanded, setIsHistoryExpanded] = useState(true);
+    const [isImagineExpanded, setIsImagineExpanded] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
 
     const { sessions, deleteSession } = useChatHistoryStore();
+    const { images, removeImage } = useImageGalleryStore();
 
     const groupedSessions = groupSessionsByDate(sessions);
 
@@ -44,7 +47,7 @@ export function AppSidebar({ onNewChat, onSelectSession, onOpenSettings, current
     const navItems = [
         { id: "chat", label: "Chat", icon: MessageSquare, href: "#", onClick: onNewChat, active: true },
         { id: "voice", label: "Voice", icon: Mic, href: "/voice" },
-        { id: "imagine", label: "Imagine", icon: Sparkles, href: "#", badge: true },
+        { id: "imagine", label: "Imagine", icon: Sparkles, href: "#", onClick: () => setIsImagineExpanded(!isImagineExpanded), badge: images.length > 0 },
         { id: "projects", label: "Projects", icon: FolderKanban, href: "#" },
     ];
 
@@ -143,6 +146,67 @@ export function AppSidebar({ onNewChat, onSelectSession, onOpenSettings, current
                             />
                         ))}
                     </div>
+
+                    {/* Imagine Gallery Section */}
+                    <AnimatePresence>
+                        {isImagineExpanded && isExpanded && (
+                            <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                className="mb-4 px-2"
+                            >
+                                <div className="bg-white/5 rounded-lg p-3 border border-white/10">
+                                    <div className="flex items-center gap-2 mb-3">
+                                        <ImageIcon className="w-4 h-4 text-purple-400" />
+                                        <span className="text-sm font-medium text-white">Generated Images</span>
+                                        <span className="text-xs text-white/40 ml-auto">{images.length}</span>
+                                    </div>
+
+                                    {images.length === 0 ? (
+                                        <p className="text-xs text-white/30 text-center py-4">
+                                            No images generated yet.<br />
+                                            Ask Vanta to create an image!
+                                        </p>
+                                    ) : (
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {images.slice(0, 9).map((img) => (
+                                                <div
+                                                    key={img.id}
+                                                    className="relative aspect-square rounded-lg overflow-hidden group cursor-pointer"
+                                                >
+                                                    <Image
+                                                        src={img.url}
+                                                        alt={img.prompt}
+                                                        fill
+                                                        className="object-cover"
+                                                        unoptimized={img.url.startsWith('data:')}
+                                                    />
+                                                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                removeImage(img.id);
+                                                            }}
+                                                            className="p-1.5 rounded-full bg-red-500/80 hover:bg-red-500"
+                                                        >
+                                                            <Trash2 className="w-3 h-3 text-white" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {images.length > 9 && (
+                                        <p className="text-xs text-purple-400 text-center mt-2">
+                                            +{images.length - 9} more images
+                                        </p>
+                                    )}
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
 
                     {/* History Section */}
                     <div className="flex-1 overflow-hidden flex flex-col">
