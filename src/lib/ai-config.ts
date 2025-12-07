@@ -34,7 +34,7 @@ export const API_KEYS = {
     INFIP: "infip-29bccda9",
     SERP_AI: "bd2f0c27a82de5b969dee90257a6da47186fc13708e4e8708731dbdcb0406cf2",
     GROK: "xai-7d1nC9wf3adVN95sea9PbHhHxsCHWbxtC8Ic1X9QgjKHG0qmfjZyh1g6dTFZJKPBGdKlNkTONr9bN3e4",
-    HUGGINGFACE: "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",
+    HUGGINGFACE: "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",
     DEEPSEEK: "sk-af93d05bade147e489aadbdb43c9f9b3",
     // Utility API Keys
     IPGEOLOCATION: "3566b5ce58fc49e09e01f2d3a3456d95",
