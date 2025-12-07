@@ -19,6 +19,7 @@ import { SettingsPanel } from "@/components/ui/settings-panel";
 import { ThinkingPanel } from "@/components/ui/thinking-panel";
 import { useThinkingStore } from "@/lib/useThinkingStore";
 import { useChatHistoryStore, ChatMessage } from "@/lib/useChatHistoryStore";
+import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
   Table,
@@ -161,6 +162,9 @@ export default function Home() {
     addMessageToSession,
     settings: userSettings,
   } = useChatHistoryStore();
+
+  // Image gallery store
+  const { addImage } = useImageGalleryStore();
 
   // Initialize session on mount
   useEffect(() => {
@@ -385,11 +389,11 @@ export default function Home() {
           const lastMessage = newMessages[newMessages.length - 1];
           if (lastMessage.isLoading) {
             lastMessage.isLoading = false;
-            lastMessage.content = "🎨 Generating your image...";
+            lastMessage.content = "🎨 Generating your image with Vanta Imagent...";
             lastMessage.isImageGeneration = true;
             lastMessage.isGenerating = true;
-            lastMessage.usedModel = "fal-ai/flux/schnell";
-            lastMessage.usedModelName = "FLUX Schnell";
+            lastMessage.usedModel = "vanta-imagent";
+            lastMessage.usedModelName = "Vanta Imagent";
           }
           return [...newMessages];
         });
@@ -399,11 +403,11 @@ export default function Home() {
           .replace(/generate|create|draw|make|an?|image|picture|of|please|can you|could you/gi, '')
           .trim() || message;
 
-        // Generate image
+        // Generate image using Vanta Imagent
         const imageResponse = await fetch('/api/image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: cleanPrompt }),
+          body: JSON.stringify({ prompt: cleanPrompt, model: 'vanta-imagent' }),
         });
 
         const imageResult = await imageResponse.json();
@@ -415,7 +419,19 @@ export default function Home() {
             if (imageResult.success) {
               lastMessage.content = `Here's your generated image based on: "${cleanPrompt}"`;
               lastMessage.generatedUrl = imageResult.url;
-              lastMessage.usedModelName = imageResult.modelName || "FLUX Schnell";
+              lastMessage.usedModelName = "Vanta Imagent";
+
+              // Save to image gallery
+              addImage({
+                url: imageResult.url,
+                prompt: cleanPrompt,
+                model: "vanta-imagent",
+                modelName: "Vanta Imagent",
+                provider: imageResult.provider || "huggingface",
+                timestamp: Date.now(),
+                width: imageResult.width,
+                height: imageResult.height,
+              });
             } else {
               lastMessage.content = `❌ Image generation failed: ${imageResult.error}`;
               lastMessage.isImageGeneration = false;
