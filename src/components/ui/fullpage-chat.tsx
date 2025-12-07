@@ -195,21 +195,14 @@ export function FullPageChat({
                                                         alt="Vanta"
                                                         width={40}
                                                         height={40}
-                                                        className="object-cover"
+                                                        className="object-cover invert"
                                                     />
                                                 </div>
                                                 <span className="text-sm font-medium text-cyan-400/80">Vanta</span>
                                             </div>
 
                                             {/* Model Badge - Prominent */}
-                                            {pair.answer.usedModelName && (
-                                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-500/20 to-blue-500/20 border border-purple-500/30">
-                                                    <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-                                                    <span className="text-sm font-semibold text-purple-300">
-                                                        {pair.answer.usedModelName}
-                                                    </span>
-                                                </div>
-                                            )}
+
 
                                             {/* Thinking indicator - inline */}
                                             {pair.answer.hasThinking && (
