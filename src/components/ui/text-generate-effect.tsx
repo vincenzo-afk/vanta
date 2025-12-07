@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 export const TextGenerateEffect = ({
     words,
     className,
-    filter = true,
-    duration = 0.5,
+    filter = false, // Disabled blur by default for faster visibility
+    duration = 0.15, // Much faster default duration
 }: {
     words: string;
     className?: string;
@@ -22,11 +22,11 @@ export const TextGenerateEffect = ({
             "span",
             {
                 opacity: 1,
-                filter: filter ? "blur(0px)" : "none",
+                filter: "none",
             },
             {
-                duration: duration ? duration : 0.3,
-                delay: stagger(0.02), // Much faster - was 0.2
+                duration: duration,
+                delay: stagger(0.005), // Ultra fast - almost instant
             }
         );
     }, [scope.current, animate, duration, filter]);
@@ -38,9 +38,9 @@ export const TextGenerateEffect = ({
                     return (
                         <motion.span
                             key={word + idx}
-                            className="dark:text-white text-black opacity-0"
+                            className="dark:text-white text-black"
                             style={{
-                                filter: filter ? "blur(10px)" : "none",
+                                opacity: 0.7, // Start more visible
                             }}
                         >
                             {word}{" "}

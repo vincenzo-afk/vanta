@@ -17,6 +17,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Vanta",
   description: "Your intelligent AI assistant",
+  icons: {
+    icon: "/logo.jpg",
+  },
 };
 
 export default function RootLayout({

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useRef, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ChevronUp, ChevronDown, Copy, RotateCcw, Brain, Search, Sparkles, Check } from "lucide-react";
+import { motion } from "framer-motion";
+import { Copy, RotateCcw, Brain, Search, Sparkles, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { CodeBlock } from "./code-block";
@@ -46,8 +46,9 @@ export function FullPageChat({
     className,
 }: FullPageChatProps) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const [currentIndex, setCurrentIndex] = useState(0);
+    const bottomRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);
+    const [showScrollButton, setShowScrollButton] = useState(false);
 
     // Group messages into Q&A pairs
     const qaPairs: QAPair[] = [];
@@ -63,41 +64,29 @@ export function FullPageChat({
         }
     }
 
-    // Navigate between Q&A pairs
-    const goToNext = () => {
-        if (currentIndex < qaPairs.length - 1) {
-            setCurrentIndex(currentIndex + 1);
+    // Handle scroll to show/hide button
+    const handleScroll = () => {
+        if (containerRef.current) {
+            const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
+            const isNearBottom = scrollHeight - scrollTop - clientHeight < 100;
+            setShowScrollButton(!isNearBottom);
         }
     };
 
-    const goToPrev = () => {
-        if (currentIndex > 0) {
-            setCurrentIndex(currentIndex - 1);
-        }
+    const scrollToBottom = () => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     };
 
-    // Handle keyboard navigation
+    // Auto-scroll to latest message
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'ArrowDown' || e.key === 'PageDown') {
-                e.preventDefault();
-                goToNext();
-            } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
-                e.preventDefault();
-                goToPrev();
-            }
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [currentIndex, qaPairs.length]);
-
-    // Auto-scroll to latest when new message arrives
-    useEffect(() => {
-        if (qaPairs.length > 0) {
-            setCurrentIndex(qaPairs.length - 1);
+        // Find the last pair element
+        const lastPair = document.getElementById(`qa-pair-${qaPairs.length - 1}`);
+        if (lastPair) {
+            lastPair.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (bottomRef.current) {
+            bottomRef.current.scrollIntoView({ behavior: "smooth" });
         }
-    }, [qaPairs.length]);
+    }, [messages.length, qaPairs.length]);
 
     // Handle copy
     const handleCopy = (content: string) => {
@@ -135,7 +124,7 @@ export function FullPageChat({
                     );
                 }
                 return (
-                    <p key={idx} className="text-lg md:text-xl text-gray-200 leading-relaxed whitespace-pre-wrap">
+                    <p key={idx} className="text-xl text-gray-200 leading-relaxed whitespace-pre-wrap">
                         {part}
                     </p>
                 );
@@ -143,7 +132,7 @@ export function FullPageChat({
         }
 
         return (
-            <p className="text-lg md:text-xl text-gray-200 leading-relaxed whitespace-pre-wrap">
+            <p className="text-xl text-gray-200 leading-relaxed whitespace-pre-wrap">
                 {content}
             </p>
         );
@@ -153,229 +142,204 @@ export function FullPageChat({
         return null;
     }
 
-    const currentPair = qaPairs[currentIndex];
-
     return (
-        <div className={cn("relative h-full w-full overflow-hidden", className)}>
-            <AnimatePresence mode="wait">
-                <motion.div
-                    key={currentIndex}
-                    initial={{ opacity: 0, y: 50 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -50 }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                    className="h-full w-full flex flex-col"
-                >
-                    {/* Scrollable content area */}
-                    <div className="flex-1 overflow-y-auto px-4 md:px-8 py-8">
-                        <div className="max-w-4xl mx-auto space-y-8">
+        <div
+            ref={containerRef}
+            onScroll={handleScroll}
+            className={cn("relative h-full w-full overflow-y-auto scroll-smooth", className)}
+        >
+            <div className="flex flex-col min-h-full pb-32">
+                {qaPairs.map((pair, index) => (
+                    <motion.div
+                        key={index}
+                        id={`qa-pair-${index}`}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, ease: "easeOut" }}
+                        className="w-full border-b border-white/5 last:border-0 flex flex-col justify-center min-h-[50vh]"
+                    >
+                        <div className="px-4 md:px-8 lg:px-12 py-12 md:py-16">
+                            <div className="max-w-4xl mx-auto space-y-10">
 
-                            {/* Question Section */}
-                            <motion.div
-                                initial={{ opacity: 0, x: -20 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{ delay: 0.1 }}
-                                className="space-y-4"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="h-12 w-12 rounded-full overflow-hidden ring-2 ring-purple-500/50 flex-shrink-0">
-                                        <Image
-                                            src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=64&h=64&q=80&crop=faces&fit=crop"
-                                            alt="User"
-                                            width={48}
-                                            height={48}
-                                            className="object-cover"
-                                        />
-                                    </div>
-                                    <div>
-                                        <span className="text-lg font-semibold text-white">You</span>
-                                        <span className="text-sm text-gray-500 ml-2">Question {currentIndex + 1}</span>
-                                    </div>
-                                </div>
-
-                                {/* Question Text - Big and Bold */}
-                                <div className="pl-0 md:pl-16">
-                                    <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-white leading-tight">
-                                        {cleanUserMessage(currentPair.question.content)}
-                                    </h1>
-                                </div>
-                            </motion.div>
-
-                            {/* Answer Section */}
-                            {currentPair.answer && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 30 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: 0.2 }}
-                                    className="space-y-6 mt-8"
-                                >
-                                    {/* Thinking Section - if available */}
-                                    {currentPair.answer.hasThinking && currentPair.answer.thinkingLine && (
-                                        <motion.div
-                                            initial={{ opacity: 0, height: 0 }}
-                                            animate={{ opacity: 1, height: "auto" }}
-                                            className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border border-amber-500/20 rounded-2xl p-5 backdrop-blur-sm"
-                                        >
-                                            <div className="flex items-center gap-3 mb-3">
-                                                <div className="p-2 rounded-lg bg-amber-500/20">
-                                                    <Brain className="h-5 w-5 text-amber-400" />
-                                                </div>
-                                                <span className="text-amber-300 font-semibold">AI Thinking Process</span>
-                                                {currentPair.answer.thinkingTime && (
-                                                    <span className="text-xs text-amber-500/70 ml-auto">
-                                                        {currentPair.answer.thinkingTime}ms
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <p className="text-amber-200/80 text-sm md:text-base leading-relaxed pl-12">
-                                                {currentPair.answer.thinkingLine}
-                                            </p>
-                                        </motion.div>
-                                    )}
-
-                                    {/* Search Context - if available */}
-                                    {(currentPair.answer.hasSearch || currentPair.answer.content.includes('Web Search Results')) && (
-                                        <motion.div
-                                            initial={{ opacity: 0, height: 0 }}
-                                            animate={{ opacity: 1, height: "auto" }}
-                                            className="bg-gradient-to-r from-blue-500/10 via-cyan-500/10 to-blue-500/10 border border-blue-500/20 rounded-2xl p-5 backdrop-blur-sm"
-                                        >
-                                            <div className="flex items-center gap-3 mb-3">
-                                                <div className="p-2 rounded-lg bg-blue-500/20">
-                                                    <Search className="h-5 w-5 text-blue-400" />
-                                                </div>
-                                                <span className="text-blue-300 font-semibold">Web Search Results</span>
-                                            </div>
-                                            <p className="text-blue-200/80 text-sm leading-relaxed pl-12">
-                                                {currentPair.answer.searchContext
-                                                    ? "Web search results have been incorporated to provide accurate, up-to-date information."
-                                                    : "Search results have been incorporated into this response."}
-                                            </p>
-                                        </motion.div>
-                                    )}
-
-                                    {/* Answer Header */}
+                                {/* Question Section - Clean Text */}
+                                <div className="space-y-4">
+                                    {/* Small label */}
                                     <div className="flex items-center gap-3">
-                                        <div className="h-12 w-12 rounded-full overflow-hidden ring-2 ring-cyan-500/50 flex-shrink-0">
+                                        <div className="h-10 w-10 rounded-full overflow-hidden ring-2 ring-purple-500/40">
                                             <Image
-                                                src="/logo.jpg"
-                                                alt="Vanta"
-                                                width={48}
-                                                height={48}
+                                                src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=64&h=64&q=80&crop=faces&fit=crop"
+                                                alt="User"
+                                                width={40}
+                                                height={40}
                                                 className="object-cover"
                                             />
                                         </div>
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-lg font-semibold text-white">Vanta</span>
-                                            {currentPair.answer.usedModelName && (
-                                                <span className="text-xs px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                                    {currentPair.answer.usedModelName}
-                                                </span>
+                                        <span className="text-sm font-medium text-purple-400/80">You asked</span>
+                                    </div>
+
+                                    {/* Question Text - Smaller Title */}
+                                    <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold leading-tight text-white">
+                                        {cleanUserMessage(pair.question.content)}
+                                    </h1>
+                                </div>
+
+                                {/* Answer Section - Clean Text */}
+                                {pair.answer && (
+                                    <div className="space-y-6">
+                                        {/* Answer header with model info */}
+                                        <div className="flex items-center gap-4 flex-wrap">
+                                            <div className="flex items-center gap-3">
+                                                <div className="h-10 w-10 rounded-full overflow-hidden ring-2 ring-cyan-500/40">
+                                                    <Image
+                                                        src="/logo.jpg"
+                                                        alt="Vanta"
+                                                        width={40}
+                                                        height={40}
+                                                        className="object-cover"
+                                                    />
+                                                </div>
+                                                <span className="text-sm font-medium text-cyan-400/80">Vanta</span>
+                                            </div>
+
+                                            {/* Model Badge - Prominent */}
+                                            {pair.answer.usedModelName && (
+                                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-purple-500/20 to-blue-500/20 border border-purple-500/30">
+                                                    <Sparkles className="h-3.5 w-3.5 text-purple-400" />
+                                                    <span className="text-sm font-semibold text-purple-300">
+                                                        {pair.answer.usedModelName}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {/* Thinking indicator - inline */}
+                                            {pair.answer.hasThinking && (
+                                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/25">
+                                                    <Brain className="h-3.5 w-3.5 text-amber-400" />
+                                                    <span className="text-xs font-medium text-amber-300">
+                                                        Deep Thinking
+                                                        {pair.answer.thinkingTime && (
+                                                            <span className="text-amber-400/70 ml-1">
+                                                                • {pair.answer.thinkingTime}ms
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {/* Search indicator - inline */}
+                                            {(pair.answer.hasSearch || pair.answer.content.includes('Web Search Results')) && (
+                                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/25">
+                                                    <Search className="h-3.5 w-3.5 text-blue-400" />
+                                                    <span className="text-xs font-medium text-blue-300">Web Search</span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Thinking Content - if available, show as quote */}
+                                        {pair.answer.hasThinking && pair.answer.thinkingLine && (
+                                            <motion.div
+                                                initial={{ opacity: 0 }}
+                                                animate={{ opacity: 1 }}
+                                                className="pl-4 border-l-2 border-amber-500/40 text-amber-200/70 text-sm italic"
+                                            >
+                                                💭 {pair.answer.thinkingLine}
+                                            </motion.div>
+                                        )}
+
+                                        {/* Answer Content - Bigger Text */}
+                                        <div className="space-y-4">
+                                            {pair.answer.isLoading ? (
+                                                <div className="flex items-center gap-4">
+                                                    <div className="flex space-x-1.5">
+                                                        {[0, 1, 2].map((i) => (
+                                                            <motion.div
+                                                                key={i}
+                                                                className="h-2.5 w-2.5 rounded-full bg-gradient-to-r from-purple-500 to-cyan-500"
+                                                                animate={{
+                                                                    y: [0, -8, 0],
+                                                                    opacity: [0.4, 1, 0.4]
+                                                                }}
+                                                                transition={{
+                                                                    duration: 0.5,
+                                                                    repeat: Infinity,
+                                                                    delay: i * 0.08,
+                                                                }}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                    <span className="text-white/60 text-xl">
+                                                        {pair.answer.content || 'Thinking...'}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="text-xl text-gray-100 leading-relaxed">
+                                                    {pair.answer.hasThinking && pair.answer.answer ? (
+                                                        renderContent(pair.answer.answer)
+                                                    ) : (
+                                                        renderContent(pair.answer.content)
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {/* Action Buttons - Minimal */}
+                                            {!pair.answer.isLoading && (
+                                                <div className="flex items-center gap-2 mt-8 pt-6 border-t border-white/5">
+                                                    <button
+                                                        onClick={() => handleCopy(pair.answer?.content || '')}
+                                                        className={cn(
+                                                            "flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-all",
+                                                            copied
+                                                                ? "text-green-400"
+                                                                : "text-white/40 hover:text-white/80 hover:bg-white/5"
+                                                        )}
+                                                    >
+                                                        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                                                        {copied ? 'Copied' : 'Copy'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => onRegenerate?.(pair.index + 1)}
+                                                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-white/40 hover:text-white/80 hover:bg-white/5 transition-all"
+                                                    >
+                                                        <RotateCcw className="h-4 w-4" />
+                                                        Regenerate
+                                                    </button>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
-
-                                    {/* Answer Content */}
-                                    <div className="pl-0 md:pl-16">
-                                        {currentPair.answer.isLoading ? (
-                                            <div className="flex items-center gap-4">
-                                                <div className="flex space-x-2">
-                                                    {[0, 1, 2].map((i) => (
-                                                        <motion.div
-                                                            key={i}
-                                                            className="h-3 w-3 rounded-full bg-purple-500"
-                                                            animate={{
-                                                                y: [0, -12, 0],
-                                                                opacity: [0.5, 1, 0.5]
-                                                            }}
-                                                            transition={{
-                                                                duration: 0.8,
-                                                                repeat: Infinity,
-                                                                delay: i * 0.15,
-                                                            }}
-                                                        />
-                                                    ))}
-                                                </div>
-                                                <span className="text-gray-400 text-lg">
-                                                    {currentPair.answer.content || 'Generating response...'}
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <div className="prose prose-invert prose-lg max-w-none">
-                                                {currentPair.answer.hasThinking && currentPair.answer.answer ? (
-                                                    renderContent(currentPair.answer.answer)
-                                                ) : (
-                                                    renderContent(currentPair.answer.content)
-                                                )}
-                                            </div>
-                                        )}
-
-                                        {/* Action Buttons */}
-                                        {!currentPair.answer.isLoading && (
-                                            <div className="flex items-center gap-3 mt-8 pt-6 border-t border-white/10">
-                                                <button
-                                                    onClick={() => handleCopy(currentPair.answer?.content || '')}
-                                                    className={cn(
-                                                        "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all",
-                                                        copied
-                                                            ? "bg-green-500/20 text-green-400 border border-green-500/30"
-                                                            : "bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white border border-white/10"
-                                                    )}
-                                                >
-                                                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                                                    {copied ? 'Copied!' : 'Copy'}
-                                                </button>
-                                                <button
-                                                    onClick={() => onRegenerate?.(currentPair.index + 1)}
-                                                    className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-all text-sm font-medium border border-white/10"
-                                                >
-                                                    <RotateCcw className="h-4 w-4" />
-                                                    Regenerate
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            )}
+                                )}
+                            </div>
                         </div>
-                    </div>
-                </motion.div>
-            </AnimatePresence>
+                    </motion.div>
+                ))}
+                <div ref={bottomRef} />
+            </div>
 
-            {/* Navigation Controls - Only show if multiple Q&A pairs */}
-            {qaPairs.length > 1 && (
-                <div className="absolute right-6 top-1/2 -translate-y-1/2 flex flex-col gap-3 z-20">
-                    <button
-                        onClick={goToPrev}
-                        disabled={currentIndex === 0}
-                        className={cn(
-                            "p-3 rounded-xl transition-all",
-                            currentIndex === 0
-                                ? "bg-white/5 text-gray-600 cursor-not-allowed"
-                                : "bg-white/10 hover:bg-white/20 text-white"
-                        )}
-                    >
-                        <ChevronUp className="h-5 w-5" />
-                    </button>
-
-                    <div className="text-center text-sm text-gray-500 py-2">
-                        {currentIndex + 1}/{qaPairs.length}
-                    </div>
-
-                    <button
-                        onClick={goToNext}
-                        disabled={currentIndex === qaPairs.length - 1}
-                        className={cn(
-                            "p-3 rounded-xl transition-all",
-                            currentIndex === qaPairs.length - 1
-                                ? "bg-white/5 text-gray-600 cursor-not-allowed"
-                                : "bg-white/10 hover:bg-white/20 text-white"
-                        )}
-                    >
-                        <ChevronDown className="h-5 w-5" />
-                    </button>
-                </div>
-            )}
+            {/* Floating Scroll Button */}
+            <motion.button
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{
+                    opacity: showScrollButton ? 1 : 0,
+                    scale: showScrollButton ? 1 : 0.8,
+                    pointerEvents: showScrollButton ? 'auto' : 'none'
+                }}
+                onClick={scrollToBottom}
+                className="fixed bottom-32 right-8 z-[100] p-3 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-white shadow-lg hover:bg-white/20 transition-all"
+            >
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                >
+                    <path d="M12 5v14M19 12l-7 7-7-7" />
+                </svg>
+            </motion.button>
         </div>
     );
 }

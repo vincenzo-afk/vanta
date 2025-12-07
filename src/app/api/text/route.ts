@@ -44,7 +44,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { messages, model, temperature, max_tokens } = body;
+        const { messages, model, temperature, max_tokens, customInstructions, nickname } = body;
 
         if (!messages || !Array.isArray(messages) || messages.length === 0) {
             return NextResponse.json(
@@ -57,9 +57,36 @@ export async function POST(request: NextRequest) {
         const lastUserMessage = messages.filter((m: { role: string }) => m.role === "user").pop();
         const intent = detectIntent(lastUserMessage?.content || "");
 
+        // Prepare messages with custom instructions if provided
+        let enrichedMessages = [...messages];
+
+        // If custom instructions or nickname exist, add them to system message
+        if (customInstructions || nickname) {
+            const extraContext = [];
+            if (nickname) {
+                extraContext.push(`The user's name is "${nickname}". Use their name occasionally to make responses more personal.`);
+            }
+            if (customInstructions) {
+                extraContext.push(`User's custom instructions: ${customInstructions}`);
+            }
+
+            // Prepend to user's last message as context
+            if (extraContext.length > 0) {
+                const systemNote = extraContext.join("\n");
+                // Find existing system message or add one
+                const systemIndex = enrichedMessages.findIndex((m: { role: string }) => m.role === "system");
+                if (systemIndex >= 0) {
+                    enrichedMessages[systemIndex] = {
+                        ...enrichedMessages[systemIndex],
+                        content: enrichedMessages[systemIndex].content + "\n\n" + systemNote
+                    };
+                }
+            }
+        }
+
         // Generate response using multi-provider system
         const result = await generateTextMultiProvider({
-            messages,
+            messages: enrichedMessages,
             model: model || "vanta-best",
             temperature,
             max_tokens,

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Sidebar, SidebarBody, SidebarLink, useSidebar } from "@/components/ui/sidebar";
 import { LayoutDashboard, UserCog, Settings, LogOut, Sparkles, Copy, RotateCcw, History, Mic } from "lucide-react";
+import { ModelSelector } from "@/components/ui/model-selector";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
@@ -17,6 +18,8 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { SettingsPanel } from "@/components/ui/settings-panel";
 import { ThinkingPanel } from "@/components/ui/thinking-panel";
 import { useThinkingStore } from "@/lib/useThinkingStore";
+import { useChatHistoryStore, ChatMessage } from "@/lib/useChatHistoryStore";
+import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
   Table,
   TableBody,
@@ -149,6 +152,58 @@ export default function Home() {
     markModelRateLimited
   } = useThinkingStore();
 
+  // Chat history store
+  const {
+    sessions,
+    currentSessionId,
+    createNewSession,
+    setCurrentSession,
+    addMessageToSession,
+    settings: userSettings,
+  } = useChatHistoryStore();
+
+  // Initialize session on mount
+  useEffect(() => {
+    if (!currentSessionId && sessions.length === 0) {
+      createNewSession();
+    }
+  }, [currentSessionId, sessions.length, createNewSession]);
+
+  // Load messages when switching sessions (only when session ID changes)
+  useEffect(() => {
+    if (currentSessionId) {
+      const session = sessions.find(s => s.id === currentSessionId);
+      if (session && session.messages.length > 0) {
+        // Only load if the local messages don't match the session
+        // This prevents resetting messages during active conversation
+        const localCount = messages.length;
+        const sessionCount = session.messages.length;
+
+        // If session has more messages than local, OR this is a session switch (local is empty or different)
+        if (localCount === 0 || sessionCount > localCount) {
+          const loadedMessages: Message[] = session.messages.map(m => ({
+            role: m.role,
+            content: m.content,
+            usedModel: m.usedModel,
+            usedModelName: m.usedModelName,
+            provider: m.provider,
+          }));
+          setMessages(loadedMessages);
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSessionId]); // Only depend on currentSessionId, not sessions
+
+  const handleNewChat = useCallback(() => {
+    const newId = createNewSession();
+    setMessages([]);
+  }, [createNewSession]);
+
+  const handleSelectSession = useCallback((sessionId: string) => {
+    setCurrentSession(sessionId);
+  }, [setCurrentSession]);
+
   const handleSendMessage = async (message: string, files?: File[]) => {
     console.log('Message:', message);
     console.log('Files:', files);
@@ -168,6 +223,15 @@ export default function Home() {
 
     // Add user message
     setMessages(prev => [...prev, { role: 'user', content: message, files }]);
+
+    // Save to chat history
+    if (currentSessionId) {
+      addMessageToSession(currentSessionId, {
+        role: 'user',
+        content: message,
+        timestamp: Date.now(),
+      });
+    }
 
     // Add loading message
     setMessages(prev => [...prev, {
@@ -301,6 +365,8 @@ export default function Home() {
         body: JSON.stringify({
           messages: [...chatHistory, { role: 'user', content: messageWithContext }],
           model: selectedModel, // Use selected model from store
+          customInstructions: userSettings.customInstructions,
+          nickname: userSettings.nickname,
         }),
       });
 
@@ -423,6 +489,18 @@ export default function Home() {
           }
           return [...newMessages];
         });
+
+        // Save assistant response to chat history
+        if (currentSessionId) {
+          addMessageToSession(currentSessionId, {
+            role: 'assistant',
+            content: textResult.content,
+            timestamp: Date.now(),
+            usedModel: textResult.model,
+            usedModelName: textResult.modelName,
+            provider: textResult.provider,
+          });
+        }
       } else {
         // Error response
         setMessages(prev => {
@@ -540,46 +618,18 @@ export default function Home() {
 
       {/* Main Content with Semi-transparent overlay */}
       <div className="relative z-10 flex h-screen w-full overflow-hidden bg-neutral-950/40 backdrop-blur-[2px]">
-        <Sidebar open={open} setOpen={setOpen}>
-          <SidebarBody className="justify-between">
-            <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
-              <SidebarLogo />
-              <div className="mt-6 flex flex-col gap-1">
-                {links.map((link, idx) => (
-                  <SidebarLink key={idx} link={link} />
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-col gap-1">
-              {/* Voice Assistant Link */}
-              <SidebarLink
-                link={{
-                  label: "Voice Assistant",
-                  href: "/voice",
-                  icon: (
-                    <Mic className="text-purple-400 h-5 w-5 flex-shrink-0" />
-                  ),
-                }}
-              />
-              {/* Settings Button */}
-              <SettingsButton onOpenSettings={() => setShowSettings(true)} />
-              <SidebarLink
-                link={{
-                  label: "Logout",
-                  href: "#",
-                  icon: (
-                    <LogOut className="text-neutral-400 h-5 w-5 flex-shrink-0" />
-                  ),
-                }}
-              />
-            </div>
-          </SidebarBody>
-        </Sidebar>
+        <AppSidebar
+          onNewChat={handleNewChat}
+          onSelectSession={handleSelectSession}
+          onOpenSettings={() => setShowSettings(true)}
+          currentSessionId={currentSessionId}
+        />
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-          {/* Top Header with Share Button */}
-          <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+          {/* Top Header with Model Selector and Share Button */}
+          <div className="absolute top-4 right-4 z-20 flex items-center gap-3">
+            <ModelSelector />
             <ShareButton shareText="Check out Vanta - Your AI Assistant!" />
           </div>
 
@@ -642,7 +692,7 @@ export default function Home() {
                   messages={messages}
                   onCopy={handleCopyMessage}
                   onRegenerate={handleRegenerateResponse}
-                  className="absolute inset-0"
+                  className="w-full"
                 />
               ) : (
                 <div className="space-y-6 py-4">
@@ -668,21 +718,14 @@ export default function Home() {
                             {msg.role === 'user' ? 'You' : 'Vanta'}
                           </span>
                           {msg.role === 'assistant' && !msg.isLoading && (
-                            <div className="flex items-center gap-1.5">
-                              <span className={cn(
-                                "text-xs px-2 py-0.5 rounded-full font-medium",
-                                msg.isImageGeneration ? "text-blue-200 bg-blue-500/20" :
-                                  msg.isVideoGeneration ? "text-pink-200 bg-pink-500/20" :
-                                    "text-purple-200 bg-purple-500/20"
-                              )}>
-                                {msg.usedModelName || msg.usedModel || "Vanta Best"}
-                              </span>
-                              {msg.providerName && (
-                                <span className="text-[10px] text-white/40">
-                                  via {msg.providerName}
-                                </span>
-                              )}
-                            </div>
+                            <span className={cn(
+                              "text-xs px-2 py-0.5 rounded-full font-medium",
+                              msg.isImageGeneration ? "text-blue-200 bg-blue-500/20" :
+                                msg.isVideoGeneration ? "text-pink-200 bg-pink-500/20" :
+                                  "text-purple-200 bg-purple-500/20"
+                            )}>
+                              {msg.usedModelName || msg.usedModel || "Vanta Best"}
+                            </span>
                           )}
                         </div>
 
@@ -825,7 +868,7 @@ export default function Home() {
           </div>
 
           {/* Prompt Input Box - Fixed at Bottom */}
-          <div className="border-t border-gray-200/10 dark:border-neutral-700/30 bg-neutral-900/60 backdrop-blur-lg p-4 md:p-6">
+          <div className="sticky bottom-0 left-0 right-0 z-50 border-t border-gray-200/10 dark:border-neutral-700/30 bg-neutral-900/80 backdrop-blur-xl p-4 md:p-6 shadow-2xl">
             <div className="max-w-4xl mx-auto">
               <PromptInputBox
                 onSend={handleSendMessage}

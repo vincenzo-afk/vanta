@@ -5,6 +5,17 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 // Voice assistant settings types
 export type VoiceMode = "hands-free" | "push-to-talk";
 
+// AI Voice options from the voice service
+export const AI_VOICES = [
+    { id: 'Puck', name: 'Puck', desc: 'Playful & Energetic' },
+    { id: 'Charon', name: 'Charon', desc: 'Deep & Calm' },
+    { id: 'Kore', name: 'Kore', desc: 'Warm & Balanced' },
+    { id: 'Fenrir', name: 'Fenrir', desc: 'Bold & Intense' },
+    { id: 'Aoede', name: 'Aoede', desc: 'Confident & Clear' },
+] as const;
+
+export type AIVoiceName = typeof AI_VOICES[number]['id'];
+
 export interface VoiceSettings {
     mode: VoiceMode;
     noiseReduction: boolean;
@@ -14,7 +25,8 @@ export interface VoiceSettings {
     voiceSpeed: number; // 0.5 - 2.0
     voicePitch: number; // 0.5 - 2.0
     continuousListening: boolean; // For hands-free mode
-    voiceURI?: string; // Selected voice URI
+    voiceURI?: string; // Selected browser voice URI for TTS
+    aiVoice: AIVoiceName; // Selected AI voice for real-time audio
 }
 
 const defaultSettings: VoiceSettings = {
@@ -27,6 +39,7 @@ const defaultSettings: VoiceSettings = {
     voicePitch: 1.0,
     continuousListening: false,
     voiceURI: undefined,
+    aiVoice: 'Kore',
 };
 
 interface VoiceSettingsContextType {
