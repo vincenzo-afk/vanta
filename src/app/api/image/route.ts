@@ -73,26 +73,24 @@ function enhancePrompt(prompt: string, style?: string): string {
 
 // Generate image using Hugging Face Inference API with fal-ai provider
 async function generateWithHuggingFace(prompt: string): Promise<{ url: string; base64?: string }> {
-    const HF_TOKEN = process.env.HF_TOKEN || API_KEYS.HUGGINGFACE;
+    const HF_TOKEN = API_KEYS.HUGGINGFACE || process.env.HF_TOKEN;
 
     if (!HF_TOKEN) {
         throw new Error("HF_TOKEN is not configured");
     }
 
-    // Use Hugging Face Inference API with fal-ai provider
+    // Use Standard Hugging Face Inference API for Tongyi-MAI/Z-Image-Turbo
     const response = await fetch(
-        "https://router.huggingface.co/fal-ai/fal-ai/z-image-turbo",
+        "https://api-inference.huggingface.co/models/Tongyi-MAI/Z-Image-Turbo",
         {
             method: "POST",
             headers: {
                 "Authorization": `Bearer ${HF_TOKEN}`,
                 "Content-Type": "application/json",
+                "x-use-cache": "false"
             },
             body: JSON.stringify({
                 inputs: prompt,
-                parameters: {
-                    num_inference_steps: 4,
-                }
             }),
         }
     );

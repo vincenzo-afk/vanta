@@ -134,6 +134,15 @@ export const PREDEFINED_MODELS: AIModel[] = [
         description: "Automatically selects the best model for your task",
         capabilities: ["text", "coding", "analysis", "creative", "image", "video"],
     },
+    {
+        id: "vanta-imagent",
+        name: "🎨 Vanta Imagent",
+        provider: "huggingface",
+        providerName: "Vanta AI",
+        type: "image",
+        description: "High-quality AI image generation powered by Z-Image-Turbo",
+        capabilities: ["image", "creative"],
+    },
 
     // OpenRouter Models
     {
