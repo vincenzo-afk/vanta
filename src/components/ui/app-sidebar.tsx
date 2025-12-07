@@ -423,6 +423,7 @@ function NavItem({
 
     const className = cn(
         "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all",
+        !isExpanded && "justify-center px-0",
         isActive ? "bg-white/10 text-white" : "text-white/50 hover:text-white hover:bg-white/5"
     );
 
