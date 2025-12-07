@@ -123,7 +123,7 @@ export const DesktopSidebar = ({
   return (
     <motion.div
       className={cn(
-        "h-full hidden md:flex md:flex-col bg-neutral-900 border-r border-white/10 flex-shrink-0 relative z-40",
+        "h-full hidden md:flex md:flex-col bg-neutral-900/80 backdrop-blur-md border-r border-white/10 flex-shrink-0 relative z-40",
         className
       )}
       initial={false}
@@ -226,7 +226,7 @@ export const MobileSidebar = ({
               }}
               className={cn(
                 "fixed left-0 top-0 h-full w-[280px] z-[100] md:hidden",
-                "bg-neutral-900 border-r border-white/10",
+                "bg-neutral-900/90 backdrop-blur-xl border-r border-white/10",
                 "flex flex-col",
                 className
               )}

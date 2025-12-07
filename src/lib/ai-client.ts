@@ -131,8 +131,8 @@ export function selectBestModel(intent: string): AIModel {
         return model;
     }
 
-    // Fallback to first text model
-    return PREDEFINED_MODELS.find(m => m.type === "text") || PREDEFINED_MODELS[1];
+    // Fallback to first text model that is NOT vanta-best
+    return PREDEFINED_MODELS.find(m => m.type === "text" && m.id !== "vanta-best") || PREDEFINED_MODELS[1];
 }
 
 // Get provider for a model
@@ -392,11 +392,27 @@ export async function generateTextMultiProvider(request: AIRequest): Promise<AIR
         selectedModel = selectBestModel(intent);
         modelId = selectedModel.id;
     } else {
+        // Try to detect provider from model ID if not found in predefined list
+        const detectedProvider =
+            modelId.startsWith("gemini-") ? "google" :
+                modelId.startsWith("deepseek-") ? "deepseek" :
+                    modelId.startsWith("grok-") ? "grok" :
+                        modelId.includes("sonar") ? "perplexity" :
+                            "openrouter";
+
+        const providerNames: Record<string, string> = {
+            "google": "Google AI",
+            "deepseek": "DeepSeek",
+            "grok": "xAI",
+            "perplexity": "Perplexity",
+            "openrouter": "OpenRouter"
+        };
+
         selectedModel = getModel(modelId) || {
             id: modelId,
             name: modelId,
-            provider: "openrouter",
-            providerName: "OpenRouter",
+            provider: detectedProvider,
+            providerName: providerNames[detectedProvider],
             type: "text" as const
         };
     }
@@ -461,9 +477,114 @@ Always follow this style, no exceptions.`,
             return await callGoogleAI(requestWithSystem, modelId);
         case "grok":
             return await callGrok(requestWithSystem, modelId);
+        case "deepseek":
+            return await callDeepSeek(requestWithSystem, modelId);
+        case "huggingface":
+            // HuggingFace models need to be called via OpenRouter or Inference API
+            return await callHuggingFace(requestWithSystem, modelId);
         case "openrouter":
         default:
             return await callOpenRouter(requestWithSystem, modelId);
+    }
+}
+
+// Call DeepSeek API
+async function callDeepSeek(request: AIRequest, modelId: string): Promise<AIResponse> {
+    const model = getModel(modelId) || { id: modelId, name: modelId, provider: "deepseek", providerName: "DeepSeek", type: "text" as const };
+
+    try {
+        const response = await fetch("https://api.deepseek.com/chat/completions", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.DEEPSEEK}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                model: modelId.startsWith("deepseek-") ? modelId : "deepseek-chat",
+                messages: request.messages,
+                temperature: request.temperature ?? 0.7,
+                max_tokens: request.max_tokens ?? 2048,
+            }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.error?.message || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        return {
+            success: true,
+            content: data.choices?.[0]?.message?.content || "",
+            model: modelId,
+            modelName: model.name,
+            provider: "deepseek",
+            providerName: "DeepSeek",
+            usage: data.usage,
+        };
+    } catch (error) {
+        return {
+            success: false,
+            content: "",
+            model: modelId,
+            modelName: model.name,
+            provider: "deepseek",
+            providerName: "DeepSeek",
+            error: error instanceof Error ? error.message : "Unknown error",
+        };
+    }
+}
+
+// Call HuggingFace Inference API (for hf: prefixed models)
+async function callHuggingFace(request: AIRequest, modelId: string): Promise<AIResponse> {
+    // Extract the actual model ID (remove hf: prefix)
+    const actualModelId = modelId.startsWith('hf:') ? modelId.slice(3) : modelId;
+    const model = getModel(modelId) || { id: modelId, name: actualModelId, provider: "huggingface", providerName: "HuggingFace", type: "text" as const };
+
+    try {
+        // Use the HuggingFace Inference API
+        const response = await fetch(`https://api-inference.huggingface.co/models/${actualModelId}`, {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.HUGGINGFACE}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                inputs: request.messages.map(m => `${m.role}: ${m.content}`).join("\n") + "\nassistant:",
+                parameters: {
+                    temperature: request.temperature ?? 0.7,
+                    max_new_tokens: request.max_tokens ?? 512,
+                    return_full_text: false,
+                },
+            }),
+        });
+
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            // If model is too large or requires login, fall back to OpenRouter
+            if (response.status === 503 || response.status === 401) {
+                console.log(`HuggingFace model ${actualModelId} unavailable, falling back to OpenRouter`);
+                return await callOpenRouter(request, "meta-llama/llama-3.2-3b-instruct:free");
+            }
+            throw new Error(error.error || `API error: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const content = Array.isArray(data) ? data[0]?.generated_text || "" : data.generated_text || "";
+
+        return {
+            success: true,
+            content,
+            model: modelId,
+            modelName: model.name,
+            provider: "huggingface",
+            providerName: "HuggingFace",
+        };
+    } catch (error) {
+        // Fall back to OpenRouter on error
+        console.error("HuggingFace error, falling back to OpenRouter:", error);
+        return await callOpenRouter(request, "meta-llama/llama-3.2-3b-instruct:free");
     }
 }
 

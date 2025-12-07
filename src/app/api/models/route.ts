@@ -1,295 +1,252 @@
 import { NextResponse } from "next/server";
 import { PREDEFINED_MODELS, PROVIDERS, API_KEYS, AIModel } from "@/lib/ai-config";
 
-interface HuggingFaceModel {
-    id: string;
-    modelId: string;
-    author: string;
-    sha: string;
-    lastModified: string;
-    private: boolean;
-    disabled: boolean;
-    gated: boolean | string;
-    downloads: number;
-    likes: number;
-    tags: string[];
-    pipeline_tag?: string;
-}
-
-// Fetch free public models from HuggingFace
-async function fetchHuggingFaceModels(): Promise<AIModel[]> {
-    const models: AIModel[] = [];
-
+// Helper to fetch with timeout
+async function fetchWithTimeout(url: string, options: RequestInit, timeout = 5000) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), timeout);
     try {
-        // Fetch text generation models
-        const textResponse = await fetch(
-            'https://huggingface.co/api/models?pipeline_tag=text-generation&filter=text-generation&sort=downloads&direction=-1&limit=20',
-            {
-                headers: {
-                    'Authorization': `Bearer ${API_KEYS.HUGGINGFACE}`,
-                },
-            }
-        );
-
-        if (textResponse.ok) {
-            const textModels: HuggingFaceModel[] = await textResponse.json();
-
-            for (const model of textModels) {
-                // Only include free, non-gated models
-                if (!model.private && model.gated === false) {
-                    models.push({
-                        id: `hf:${model.modelId}`,
-                        name: model.modelId.split('/').pop() || model.modelId,
-                        provider: 'huggingface',
-                        providerName: 'HuggingFace',
-                        type: 'text',
-                        description: `${model.downloads.toLocaleString()} downloads • ${model.likes} likes`,
-                        isFree: true,
-                        capabilities: model.tags?.slice(0, 3) || [],
-                    });
-                }
-            }
-        }
-
-        // Fetch text-to-image models
-        const imageResponse = await fetch(
-            'https://huggingface.co/api/models?pipeline_tag=text-to-image&filter=text-to-image&sort=downloads&direction=-1&limit=15',
-            {
-                headers: {
-                    'Authorization': `Bearer ${API_KEYS.HUGGINGFACE}`,
-                },
-            }
-        );
-
-        if (imageResponse.ok) {
-            const imageModels: HuggingFaceModel[] = await imageResponse.json();
-
-            for (const model of imageModels) {
-                if (!model.private && model.gated === false) {
-                    models.push({
-                        id: `hf:${model.modelId}`,
-                        name: model.modelId.split('/').pop() || model.modelId,
-                        provider: 'huggingface',
-                        providerName: 'HuggingFace',
-                        type: 'image',
-                        description: `${model.downloads.toLocaleString()} downloads • ${model.likes} likes`,
-                        isFree: true,
-                        capabilities: model.tags?.slice(0, 3) || [],
-                    });
-                }
-            }
-        }
-
-        // Fetch text-to-video models
-        const videoResponse = await fetch(
-            'https://huggingface.co/api/models?pipeline_tag=text-to-video&filter=text-to-video&sort=downloads&direction=-1&limit=10',
-            {
-                headers: {
-                    'Authorization': `Bearer ${API_KEYS.HUGGINGFACE}`,
-                },
-            }
-        );
-
-        if (videoResponse.ok) {
-            const videoModels: HuggingFaceModel[] = await videoResponse.json();
-
-            for (const model of videoModels) {
-                if (!model.private && model.gated === false) {
-                    models.push({
-                        id: `hf:${model.modelId}`,
-                        name: model.modelId.split('/').pop() || model.modelId,
-                        provider: 'huggingface',
-                        providerName: 'HuggingFace',
-                        type: 'video',
-                        description: `${model.downloads.toLocaleString()} downloads • ${model.likes} likes`,
-                        isFree: true,
-                        capabilities: model.tags?.slice(0, 3) || [],
-                    });
-                }
-            }
-        }
-
-        // Fetch conversational models
-        const chatResponse = await fetch(
-            'https://huggingface.co/api/models?pipeline_tag=conversational&filter=conversational&sort=downloads&direction=-1&limit=10',
-            {
-                headers: {
-                    'Authorization': `Bearer ${API_KEYS.HUGGINGFACE}`,
-                },
-            }
-        );
-
-        if (chatResponse.ok) {
-            const chatModels: HuggingFaceModel[] = await chatResponse.json();
-
-            for (const model of chatModels) {
-                if (!model.private && model.gated === false) {
-                    // Avoid duplicates from text-generation
-                    if (!models.some(m => m.id === `hf:${model.modelId}`)) {
-                        models.push({
-                            id: `hf:${model.modelId}`,
-                            name: model.modelId.split('/').pop() || model.modelId,
-                            provider: 'huggingface',
-                            providerName: 'HuggingFace',
-                            type: 'text',
-                            description: `${model.downloads.toLocaleString()} downloads • ${model.likes} likes`,
-                            isFree: true,
-                            capabilities: ['conversational', ...(model.tags?.slice(0, 2) || [])],
-                        });
-                    }
-                }
-            }
-        }
-
+        const response = await fetch(url, {
+            ...options,
+            signal: controller.signal,
+        });
+        clearTimeout(id);
+        return response;
     } catch (error) {
-        console.error('Error fetching HuggingFace models:', error);
+        clearTimeout(id);
+        throw error;
     }
-
-    return models;
 }
 
-// Fetch OpenRouter free models
+// Fetch OpenRouter Models
 async function fetchOpenRouterModels(): Promise<AIModel[]> {
-    const models: AIModel[] = [];
-
+    if (!API_KEYS.OPENROUTER) return [];
     try {
-        const response = await fetch('https://openrouter.ai/api/v1/models', {
+        const response = await fetchWithTimeout("https://openrouter.ai/api/v1/models", {
             headers: {
-                'Authorization': `Bearer ${API_KEYS.OPENROUTER}`,
-            },
+                "Authorization": `Bearer ${API_KEYS.OPENROUTER}`,
+                "HTTP-Referer": "***REMOVED***",
+                "X-Title": "Vanta",
+            }
         });
 
-        if (response.ok) {
-            const data = await response.json();
-            const freeModels = data.data
-                ?.filter((m: any) => m.pricing?.prompt === '0' && m.pricing?.completion === '0')
-                .slice(0, 15);
+        if (!response.ok) return [];
+        const data = await response.json();
 
-            for (const model of freeModels || []) {
-                if (!PREDEFINED_MODELS.some(p => p.id === model.id)) {
-                    models.push({
-                        id: model.id,
-                        name: model.name || model.id.split('/').pop(),
-                        provider: 'openrouter',
-                        providerName: 'OpenRouter',
-                        type: 'text',
-                        contextLength: model.context_length,
-                        isFree: true,
-                        description: `Context: ${model.context_length?.toLocaleString() || 'N/A'} tokens`,
-                    });
-                }
-            }
-        }
+        return data.data.map((m: any) => ({
+            id: m.id,
+            name: m.name,
+            provider: "openrouter",
+            providerName: "OpenRouter",
+            type: "text",
+            contextLength: m.context_length,
+            isFree: m.pricing?.prompt === "0" && m.pricing?.completion === "0",
+            description: m.description,
+        }));
     } catch (error) {
-        console.error('Error fetching OpenRouter models:', error);
+        console.error("Error fetching OpenRouter models:", error);
+        return [];
     }
-
-    return models;
 }
 
-// GET: Fetch all available models from all providers
+// Fetch DeepSeek Models
+async function fetchDeepSeekModels(): Promise<AIModel[]> {
+    if (!API_KEYS.DEEPSEEK) return [];
+    try {
+        const response = await fetchWithTimeout("https://api.deepseek.com/models", {
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.DEEPSEEK}`,
+            }
+        });
+
+        if (!response.ok) return [];
+        const data = await response.json();
+
+        return data.data.map((m: any) => ({
+            id: m.id,
+            name: m.id.includes("coder") ? "DeepSeek Coder" : "DeepSeek Chat",
+            provider: "deepseek",
+            providerName: "DeepSeek",
+            type: "text",
+            contextLength: 32768, // Default for DeepSeek
+            description: m.object === "model" ? "DeepSeek AI Model" : undefined,
+        }));
+    } catch (error) {
+        console.error("Error fetching DeepSeek models:", error);
+        return [];
+    }
+}
+
+// Fetch Google AI Models
+async function fetchGoogleModels(): Promise<AIModel[]> {
+    if (!API_KEYS.GOOGLE_AI) return [];
+    try {
+        const response = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models?key=${API_KEYS.GOOGLE_AI}`, {
+            method: "GET"
+        });
+
+        if (!response.ok) return [];
+        const data = await response.json();
+
+        if (!data.models) return [];
+
+        return data.models
+            .filter((m: any) => m.name.includes("gemini")) // Only want Gemini models
+            .map((m: any) => {
+                const id = m.name.replace("models/", "");
+                return {
+                    id: id,
+                    name: m.displayName || id,
+                    provider: "google",
+                    providerName: "Google AI",
+                    type: "text",
+                    contextLength: m.inputTokenLimit,
+                    description: m.description,
+                };
+            });
+    } catch (error) {
+        console.error("Error fetching Google models:", error);
+        return [];
+    }
+}
+
+// Fetch Grok Models
+async function fetchGrokModels(): Promise<AIModel[]> {
+    if (!API_KEYS.GROK) return [];
+    try {
+        const response = await fetchWithTimeout("https://api.x.ai/v1/models", {
+            headers: {
+                "Authorization": `Bearer ${API_KEYS.GROK}`,
+            }
+        });
+
+        if (!response.ok) return [];
+        const data = await response.json();
+
+        return data.data.map((m: any) => ({
+            id: m.id,
+            name: m.id.includes("grok-2") ? "Grok 2" : "Grok Beta",
+            provider: "grok",
+            providerName: "xAI",
+            type: "text",
+            contextLength: 128000,
+            description: "xAI Grok Model",
+        }));
+    } catch (error) {
+        console.error("Error fetching Grok models:", error);
+        return [];
+    }
+}
+
+// GET: Return all available models
 export async function GET() {
     try {
-        // Fetch models from all sources in parallel
-        const [huggingFaceModels, openRouterModels] = await Promise.all([
-            fetchHuggingFaceModels(),
+        // Fetch all models in parallel
+        const [openRouterModels, deepSeekModels, googleModels, grokModels] = await Promise.all([
             fetchOpenRouterModels(),
+            fetchDeepSeekModels(),
+            fetchGoogleModels(),
+            fetchGrokModels(),
         ]);
+
+        // Fal.ai and Perplexity models (Static for now as they don't have standard list endpoints)
+        const staticModels: AIModel[] = [
+            // Vanta Best
+            {
+                id: "vanta-best",
+                name: "✨ Vanta Best",
+                provider: "vanta",
+                providerName: "Vanta",
+                type: "text",
+                description: "Automatically selects the best model for your task",
+                isFree: true,
+                capabilities: ["text", "coding", "analysis", "creative"],
+            },
+            // Perplexity
+            {
+                id: "llama-3.1-sonar-small-128k-online",
+                name: "Sonar Small",
+                provider: "perplexity",
+                providerName: "Perplexity",
+                type: "search",
+                contextLength: 127072,
+                description: "Real-time web search capability",
+            },
+            {
+                id: "llama-3.1-sonar-large-128k-online",
+                name: "Sonar Large",
+                provider: "perplexity",
+                providerName: "Perplexity",
+                type: "search",
+                contextLength: 127072,
+                description: "Advanced search with deep analysis",
+            },
+            // Fal.ai
+            {
+                id: "fal-ai/flux/schnell",
+                name: "FLUX Schnell",
+                provider: "fal",
+                providerName: "Fal.ai",
+                type: "image",
+                description: "Fast high-quality image generation",
+            },
+            {
+                id: "fal-ai/flux-pro",
+                name: "FLUX Pro",
+                provider: "fal",
+                providerName: "Fal.ai",
+                type: "image",
+                description: "Professional quality images",
+            },
+            {
+                id: "fal-ai/minimax-video",
+                name: "MiniMax Video",
+                provider: "fal",
+                providerName: "Fal.ai",
+                type: "video",
+                description: "AI video generation",
+            },
+        ];
 
         // Combine all models
         const allModels = [
-            ...PREDEFINED_MODELS,
+            ...staticModels,
+            ...deepSeekModels,
+            ...googleModels,
+            ...grokModels,
             ...openRouterModels,
-            ...huggingFaceModels,
         ];
 
-        // Sort models alphabetically by name, but keep Vanta Best at top
-        const sortedModels = allModels.sort((a, b) => {
-            // Vanta Best always first
+        // Deduplicate by ID (keep first occurrence)
+        const uniqueModels = Array.from(new Map(allModels.map(m => [m.id, m])).values());
+
+        // Sort alphabetically, Vanta Best first
+        const sortedModels = uniqueModels.sort((a, b) => {
             if (a.id === 'vanta-best') return -1;
             if (b.id === 'vanta-best') return 1;
-            // Then sort alphabetically by name
-            return a.name.localeCompare(b.name);
+            return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
         });
 
-        // Group models by type
+        // Count by type
         const textModels = sortedModels.filter(m => m.type === 'text');
         const imageModels = sortedModels.filter(m => m.type === 'image');
         const videoModels = sortedModels.filter(m => m.type === 'video');
-
-        // Group by provider (sorted)
-        const byProvider: Record<string, typeof sortedModels> = {};
-        for (const model of sortedModels) {
-            if (!byProvider[model.provider]) {
-                byProvider[model.provider] = [];
-            }
-            byProvider[model.provider].push(model);
-        }
-
-        // Sort providers alphabetically
-        const sortedProviders = Object.keys(byProvider).sort();
-        const sortedByProvider: Record<string, typeof sortedModels> = {};
-        for (const provider of sortedProviders) {
-            sortedByProvider[provider] = byProvider[provider];
-        }
+        const searchModels = sortedModels.filter(m => m.type === 'search');
 
         return NextResponse.json({
             success: true,
-            models: sortedModels.map(m => ({
-                id: m.id,
-                name: m.name,
-                provider: m.provider,
-                providerName: m.providerName,
-                type: m.type,
-                description: m.description,
-                isFree: m.isFree,
-                capabilities: m.capabilities,
-                contextLength: m.contextLength,
-            })),
-            providers: [
-                ...PROVIDERS.map(p => ({
-                    id: p.id,
-                    name: p.name,
-                    type: p.type,
-                })),
-                {
-                    id: 'huggingface',
-                    name: 'HuggingFace',
-                    type: 'multi',
-                },
-            ].sort((a, b) => a.name.localeCompare(b.name)),
+            models: sortedModels,
             counts: {
                 total: sortedModels.length,
                 text: textModels.length,
                 image: imageModels.length,
                 video: videoModels.length,
-                huggingface: huggingFaceModels.length,
+                search: searchModels.length,
             },
-            byProvider: sortedByProvider,
             defaultModel: 'vanta-best',
         });
     } catch (error) {
-        console.error('Error fetching models:', error);
-
-        // Return predefined models as fallback
-        return NextResponse.json({
-            success: true,
-            models: PREDEFINED_MODELS.map(m => ({
-                id: m.id,
-                name: m.name,
-                provider: m.provider,
-                providerName: m.providerName,
-                type: m.type,
-                description: m.description,
-                isFree: m.isFree,
-                capabilities: m.capabilities,
-            })),
-            providers: PROVIDERS.map(p => ({
-                id: p.id,
-                name: p.name,
-                type: p.type,
-            })),
-            defaultModel: 'vanta-best',
-        });
+        console.error('Error in models API:', error);
+        return NextResponse.json({ success: false, error: 'Failed to fetch models' }, { status: 500 });
     }
 }

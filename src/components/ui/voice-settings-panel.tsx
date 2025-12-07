@@ -11,19 +11,21 @@ import {
     Gauge,
     Clock,
     RotateCcw,
-    ChevronDown,
     Waves,
-    X
+    X,
+    Sparkles
 } from "lucide-react";
-import { useVoiceSettings, type VoiceMode } from "@/contexts/voice-settings-context";
+import { useVoiceSettings, type VoiceMode, AI_VOICES, type AIVoiceName } from "@/contexts/voice-settings-context";
+import { cn } from "@/lib/utils";
 
 interface VoiceSettingsPanelProps {
     isOpen: boolean;
     onClose: () => void;
     variant?: "modal" | "inline";
+    onVoiceChange?: (voice: AIVoiceName) => void;
 }
 
-export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: VoiceSettingsPanelProps) {
+export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal", onVoiceChange }: VoiceSettingsPanelProps) {
     const { settings, updateSettings, resetSettings } = useVoiceSettings();
     const [availableVoices, setAvailableVoices] = React.useState<SpeechSynthesisVoice[]>([]);
 
@@ -38,11 +40,16 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
         }
     }, []);
 
+    const handleAIVoiceChange = (voiceId: AIVoiceName) => {
+        updateSettings({ aiVoice: voiceId });
+        onVoiceChange?.(voiceId);
+    };
+
     const modeOptions: { value: VoiceMode; label: string; description: string; icon: React.ReactNode }[] = [
         {
             value: "push-to-talk",
             label: "Push to Talk",
-            description: "Click mic button to start/stop",
+            description: "Hold button or SPACE to speak",
             icon: <Mic className="w-5 h-5" />,
         },
         {
@@ -76,11 +83,41 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                 )}
             </div>
 
+            {/* AI Voice Selection */}
+            <div className="space-y-3">
+                <label className="text-sm font-medium text-white/80 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-purple-400" />
+                    AI Voice
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                    {AI_VOICES.map((voice) => (
+                        <button
+                            key={voice.id}
+                            onClick={() => handleAIVoiceChange(voice.id)}
+                            className={cn(
+                                "p-3 rounded-xl border transition-all text-left",
+                                settings.aiVoice === voice.id
+                                    ? "bg-purple-500/20 border-purple-500/50 shadow-lg shadow-purple-500/10"
+                                    : "bg-white/5 border-white/10 hover:bg-white/10"
+                            )}
+                        >
+                            <p className={cn(
+                                "font-medium text-sm",
+                                settings.aiVoice === voice.id ? "text-purple-300" : "text-white"
+                            )}>
+                                {voice.name}
+                            </p>
+                            <p className="text-xs text-white/50 mt-0.5">{voice.desc}</p>
+                        </button>
+                    ))}
+                </div>
+            </div>
+
             {/* Voice Mode */}
             <div className="space-y-3">
                 <label className="text-sm font-medium text-white/80 flex items-center gap-2">
-                    <Mic className="w-4 h-4 text-purple-400" />
-                    Voice Mode
+                    <Mic className="w-4 h-4 text-green-400" />
+                    Input Mode
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                     {modeOptions.map((option) => (
@@ -93,12 +130,17 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                                     autoStopOnSilence: option.value === "push-to-talk",
                                 });
                             }}
-                            className={`p-4 rounded-xl border transition-all text-left ${settings.mode === option.value
-                                ? "bg-purple-500/20 border-purple-500/50 shadow-lg shadow-purple-500/10"
-                                : "bg-white/5 border-white/10 hover:bg-white/10"
-                                }`}
+                            className={cn(
+                                "p-4 rounded-xl border transition-all text-left",
+                                settings.mode === option.value
+                                    ? "bg-green-500/20 border-green-500/50 shadow-lg shadow-green-500/10"
+                                    : "bg-white/5 border-white/10 hover:bg-white/10"
+                            )}
                         >
-                            <div className={`mb-2 ${settings.mode === option.value ? "text-purple-400" : "text-white/60"}`}>
+                            <div className={cn(
+                                "mb-2",
+                                settings.mode === option.value ? "text-green-400" : "text-white/60"
+                            )}>
                                 {option.icon}
                             </div>
                             <p className="font-medium text-white text-sm">{option.label}</p>
@@ -117,8 +159,10 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                     </label>
                     <button
                         onClick={() => updateSettings({ noiseReduction: !settings.noiseReduction })}
-                        className={`relative w-12 h-6 rounded-full transition-colors ${settings.noiseReduction ? "bg-blue-500" : "bg-white/20"
-                            }`}
+                        className={cn(
+                            "relative w-12 h-6 rounded-full transition-colors",
+                            settings.noiseReduction ? "bg-blue-500" : "bg-white/20"
+                        )}
                     >
                         <motion.div
                             animate={{ x: settings.noiseReduction ? 24 : 2 }}
@@ -128,37 +172,39 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                     </button>
                 </div>
 
-                {settings.noiseReduction && (
-                    <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="space-y-2"
-                    >
-                        <div className="flex items-center justify-between text-xs text-white/50">
-                            <span>Sensitivity</span>
-                            <span>{settings.noiseSensitivity}%</span>
-                        </div>
-                        <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            value={settings.noiseSensitivity}
-                            onChange={(e) => updateSettings({ noiseSensitivity: parseInt(e.target.value) })}
-                            className="w-full h-2 rounded-full appearance-none bg-white/10 cursor-pointer
-                                [&::-webkit-slider-thumb]:appearance-none 
-                                [&::-webkit-slider-thumb]:w-4 
-                                [&::-webkit-slider-thumb]:h-4 
-                                [&::-webkit-slider-thumb]:rounded-full 
-                                [&::-webkit-slider-thumb]:bg-blue-500
-                                [&::-webkit-slider-thumb]:shadow-lg
-                                [&::-webkit-slider-thumb]:cursor-pointer"
-                        />
-                        <p className="text-xs text-white/40">
-                            Higher = more aggressive noise filtering
-                        </p>
-                    </motion.div>
-                )}
+                <AnimatePresence>
+                    {settings.noiseReduction && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="space-y-2"
+                        >
+                            <div className="flex items-center justify-between text-xs text-white/50">
+                                <span>Sensitivity</span>
+                                <span>{settings.noiseSensitivity}%</span>
+                            </div>
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                value={settings.noiseSensitivity}
+                                onChange={(e) => updateSettings({ noiseSensitivity: parseInt(e.target.value) })}
+                                className="w-full h-2 rounded-full appearance-none bg-white/10 cursor-pointer
+                                    [&::-webkit-slider-thumb]:appearance-none 
+                                    [&::-webkit-slider-thumb]:w-4 
+                                    [&::-webkit-slider-thumb]:h-4 
+                                    [&::-webkit-slider-thumb]:rounded-full 
+                                    [&::-webkit-slider-thumb]:bg-blue-500
+                                    [&::-webkit-slider-thumb]:shadow-lg
+                                    [&::-webkit-slider-thumb]:cursor-pointer"
+                            />
+                            <p className="text-xs text-white/40">
+                                Higher = more aggressive noise filtering
+                            </p>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </div>
 
             {/* Silence Detection */}
@@ -170,8 +216,10 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                     </label>
                     <button
                         onClick={() => updateSettings({ autoStopOnSilence: !settings.autoStopOnSilence })}
-                        className={`relative w-12 h-6 rounded-full transition-colors ${settings.autoStopOnSilence ? "bg-orange-500" : "bg-white/20"
-                            }`}
+                        className={cn(
+                            "relative w-12 h-6 rounded-full transition-colors",
+                            settings.autoStopOnSilence ? "bg-orange-500" : "bg-white/20"
+                        )}
                     >
                         <motion.div
                             animate={{ x: settings.autoStopOnSilence ? 24 : 2 }}
@@ -181,45 +229,47 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                     </button>
                 </div>
 
-                {settings.autoStopOnSilence && (
-                    <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="space-y-2"
-                    >
-                        <div className="flex items-center justify-between text-xs text-white/50">
-                            <span className="flex items-center gap-1">
-                                <Clock className="w-3 h-3" />
-                                Silence Timeout
-                            </span>
-                            <span>{settings.silenceTimeout / 1000}s</span>
-                        </div>
-                        <input
-                            type="range"
-                            min="500"
-                            max="5000"
-                            step="500"
-                            value={settings.silenceTimeout}
-                            onChange={(e) => updateSettings({ silenceTimeout: parseInt(e.target.value) })}
-                            className="w-full h-2 rounded-full appearance-none bg-white/10 cursor-pointer
-                                [&::-webkit-slider-thumb]:appearance-none 
-                                [&::-webkit-slider-thumb]:w-4 
-                                [&::-webkit-slider-thumb]:h-4 
-                                [&::-webkit-slider-thumb]:rounded-full 
-                                [&::-webkit-slider-thumb]:bg-orange-500
-                                [&::-webkit-slider-thumb]:shadow-lg
-                                [&::-webkit-slider-thumb]:cursor-pointer"
-                        />
-                    </motion.div>
-                )}
+                <AnimatePresence>
+                    {settings.autoStopOnSilence && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="space-y-2"
+                        >
+                            <div className="flex items-center justify-between text-xs text-white/50">
+                                <span className="flex items-center gap-1">
+                                    <Clock className="w-3 h-3" />
+                                    Silence Timeout
+                                </span>
+                                <span>{settings.silenceTimeout / 1000}s</span>
+                            </div>
+                            <input
+                                type="range"
+                                min="500"
+                                max="5000"
+                                step="500"
+                                value={settings.silenceTimeout}
+                                onChange={(e) => updateSettings({ silenceTimeout: parseInt(e.target.value) })}
+                                className="w-full h-2 rounded-full appearance-none bg-white/10 cursor-pointer
+                                    [&::-webkit-slider-thumb]:appearance-none 
+                                    [&::-webkit-slider-thumb]:w-4 
+                                    [&::-webkit-slider-thumb]:h-4 
+                                    [&::-webkit-slider-thumb]:rounded-full 
+                                    [&::-webkit-slider-thumb]:bg-orange-500
+                                    [&::-webkit-slider-thumb]:shadow-lg
+                                    [&::-webkit-slider-thumb]:cursor-pointer"
+                            />
+                        </motion.div>
+                    )}
+                </AnimatePresence>
             </div>
 
-            {/* Voice Selection */}
+            {/* Browser Voice Selection (for TTS fallback) */}
             <div className="space-y-3">
                 <label className="text-sm font-medium text-white/80 flex items-center gap-2">
-                    <Mic className="w-4 h-4 text-pink-400" />
-                    Voice Selection
+                    <Volume2 className="w-4 h-4 text-pink-400" />
+                    Fallback TTS Voice
                 </label>
                 <select
                     value={settings.voiceURI || ""}
@@ -233,22 +283,20 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                         </option>
                     ))}
                 </select>
+                <p className="text-xs text-white/40">Used when real-time audio is unavailable</p>
             </div>
 
             {/* Voice Output Settings */}
             <div className="space-y-4">
                 <label className="text-sm font-medium text-white/80 flex items-center gap-2">
-                    <Volume2 className="w-4 h-4 text-green-400" />
-                    Voice Output
+                    <Gauge className="w-4 h-4 text-cyan-400" />
+                    TTS Settings
                 </label>
 
                 {/* Speed */}
                 <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs text-white/50">
-                        <span className="flex items-center gap-1">
-                            <Gauge className="w-3 h-3" />
-                            Speed
-                        </span>
+                        <span>Speed</span>
                         <span>{settings.voiceSpeed.toFixed(1)}x</span>
                     </div>
                     <input
@@ -263,7 +311,7 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                             [&::-webkit-slider-thumb]:w-4 
                             [&::-webkit-slider-thumb]:h-4 
                             [&::-webkit-slider-thumb]:rounded-full 
-                            [&::-webkit-slider-thumb]:bg-green-500
+                            [&::-webkit-slider-thumb]:bg-cyan-500
                             [&::-webkit-slider-thumb]:shadow-lg
                             [&::-webkit-slider-thumb]:cursor-pointer"
                     />
@@ -287,7 +335,7 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                             [&::-webkit-slider-thumb]:w-4 
                             [&::-webkit-slider-thumb]:h-4 
                             [&::-webkit-slider-thumb]:rounded-full 
-                            [&::-webkit-slider-thumb]:bg-green-500
+                            [&::-webkit-slider-thumb]:bg-cyan-500
                             [&::-webkit-slider-thumb]:shadow-lg
                             [&::-webkit-slider-thumb]:cursor-pointer"
                     />
@@ -327,7 +375,7 @@ export function VoiceSettingsPanel({ isOpen, onClose, variant = "modal" }: Voice
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 20 }}
                         transition={{ type: "spring", damping: 25, stiffness: 300 }}
-                        className="fixed z-[111] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md p-6 rounded-2xl bg-slate-900/95 border border-white/10 shadow-2xl backdrop-blur-xl"
+                        className="fixed z-[111] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[85vh] overflow-y-auto p-6 rounded-2xl bg-slate-900/95 border border-white/10 shadow-2xl backdrop-blur-xl"
                     >
                         {content}
                     </motion.div>
