@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_KEYS, PREDEFINED_MODELS } from "@/lib/ai-config";
+import { HfInference } from "@huggingface/inference";
 
 // Get image models
 const IMAGE_MODELS = PREDEFINED_MODELS.filter(m => m.type === "image");
@@ -71,7 +72,7 @@ function enhancePrompt(prompt: string, style?: string): string {
     return enhanced;
 }
 
-// Generate image using Hugging Face Inference API with fal-ai provider
+// Generate image using Hugging Face Inference SDK
 async function generateWithHuggingFace(prompt: string): Promise<{ url: string; base64?: string }> {
     const HF_TOKEN = API_KEYS.HUGGINGFACE || process.env.HF_TOKEN;
 
@@ -79,46 +80,17 @@ async function generateWithHuggingFace(prompt: string): Promise<{ url: string; b
         throw new Error("HF_TOKEN is not configured");
     }
 
-    // Use Standard Hugging Face Inference API for Tongyi-MAI/Z-Image-Turbo
-    const response = await fetch(
-        "https://api-inference.huggingface.co/models/Tongyi-MAI/Z-Image-Turbo",
-        {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${HF_TOKEN}`,
-                "Content-Type": "application/json",
-                "x-use-cache": "false"
-            },
-            body: JSON.stringify({
-                inputs: prompt,
-            }),
-        }
-    );
+    const hf = new HfInference(HF_TOKEN);
 
-    if (!response.ok) {
-        // Try alternative endpoint format
-        const altResponse = await fetch(
-            "https://api-inference.huggingface.co/models/Tongyi-MAI/Z-Image-Turbo",
-            {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${HF_TOKEN}`,
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    inputs: prompt,
-                }),
-            }
-        );
+    try {
+        // Use textToImage with the specified model and provider
+        const result = await hf.textToImage({
+            model: "Tongyi-MAI/Z-Image-Turbo",
+            inputs: prompt,
+            provider: "fal-ai", // As requested by user
+        });
 
-        if (!altResponse.ok) {
-            const errorText = await altResponse.text();
-            console.error("HuggingFace Image Error:", errorText);
-            throw new Error(`Image generation failed: ${altResponse.status}`);
-        }
-
-        // HuggingFace returns image as blob
-        const imageBlob = await altResponse.blob();
+        const imageBlob = result as unknown as Blob;
         const arrayBuffer = await imageBlob.arrayBuffer();
         const base64 = Buffer.from(arrayBuffer).toString('base64');
         const mimeType = imageBlob.type || 'image/png';
@@ -127,23 +99,30 @@ async function generateWithHuggingFace(prompt: string): Promise<{ url: string; b
             url: `data:${mimeType};base64,${base64}`,
             base64: base64
         };
+    } catch (error: any) {
+        console.error("HuggingFace Inference Error:", error);
+
+        // Fallback to standard inference if fal-ai provider fails
+        try {
+            console.log("Retrying with standard inference...");
+            const result = await hf.textToImage({
+                model: "Tongyi-MAI/Z-Image-Turbo",
+                inputs: prompt,
+            });
+
+            const imageBlob = result as unknown as Blob;
+            const arrayBuffer = await imageBlob.arrayBuffer();
+            const base64 = Buffer.from(arrayBuffer).toString('base64');
+            const mimeType = imageBlob.type || 'image/png';
+
+            return {
+                url: `data:${mimeType};base64,${base64}`,
+                base64: base64
+            };
+        } catch (retryError: any) {
+            throw new Error(`Image generation failed: ${retryError.message || 'Unknown error'}`);
+        }
     }
-
-    const result = await response.json();
-
-    if (result.images && result.images.length > 0) {
-        return { url: result.images[0].url };
-    }
-
-    // Handle blob response
-    const imageBlob = await response.blob();
-    const arrayBuffer = await imageBlob.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString('base64');
-
-    return {
-        url: `data:image/png;base64,${base64}`,
-        base64: base64
-    };
 }
 
 // Generate image using Fal.ai directly

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@google/genai": "^1.31.0",
+    "@huggingface/inference": "^4.13.4",
     "@number-flow/react": "^0.5.10",
     "@radix-ui/react-avatar": "^1.1.11",
     "@radix-ui/react-dialog": "^1.1.15",
