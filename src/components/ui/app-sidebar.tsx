@@ -76,7 +76,7 @@ export function AppSidebar({ onNewChat, onSelectSession, onOpenSettings, current
                         "transition-colors duration-200"
                     )}
                     initial={false}
-                    animate={{ opacity: isExpanded ? 1 : 0 }}
+                    animate={{ opacity: 1 }}
                     whileHover={{ scale: 1.1 }}
                     whileTap={{ scale: 0.95 }}
                 >
@@ -211,7 +211,13 @@ export function AppSidebar({ onNewChat, onSelectSession, onOpenSettings, current
                     {/* History Section */}
                     <div className="flex-1 overflow-hidden flex flex-col">
                         <button
-                            onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
+                            onClick={() => {
+                                if (!isExpanded) {
+                                    setIsPinned(true);
+                                    setIsOpen(true);
+                                }
+                                setIsHistoryExpanded(!isHistoryExpanded);
+                            }}
                             className="flex items-center gap-2 px-3 py-2 text-white/50 hover:text-white transition-colors"
                         >
                             <History className="w-4 h-4" />
