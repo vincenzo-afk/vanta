@@ -46,7 +46,14 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
     ];
 
     const appearances = ["System", "Dark", "Light"] as const;
-    const voices = ["Maple", "Cove", "Juniper", "Breeze", "Ember"];
+    // Updated to use actual Gemini Live voices
+    const voices = [
+        { id: "Puck", name: "Puck", desc: "Playful & Energetic" },
+        { id: "Charon", name: "Charon", desc: "Deep & Calm" },
+        { id: "Kore", name: "Kore", desc: "Warm & Balanced" },
+        { id: "Fenrir", name: "Fenrir", desc: "Bold & Intense" },
+        { id: "Aoede", name: "Aoede", desc: "Confident & Clear" },
+    ];
     const baseStyles = ["Default", "Concise", "Detailed", "Friendly", "Professional"];
 
     return (
@@ -173,7 +180,12 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
 
                                                 {/* Voice */}
                                                 <div className="flex items-center justify-between">
-                                                    <span className="text-white">Voice</span>
+                                                    <div className="flex flex-col">
+                                                        <span className="text-white">Voice</span>
+                                                        <span className="text-xs text-white/40">
+                                                            {voices.find(v => v.id === settings.voice)?.desc || "Select a voice"}
+                                                        </span>
+                                                    </div>
                                                     <div className="flex items-center gap-3">
                                                         <button className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 transition-colors">
                                                             <Play className="w-3 h-3 fill-current" />
@@ -181,7 +193,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                                                         </button>
                                                         <Dropdown
                                                             value={settings.voice}
-                                                            options={voices}
+                                                            options={voices.map(v => v.name)}
                                                             onChange={(v) => updateSettings({ voice: v })}
                                                         />
                                                     </div>
