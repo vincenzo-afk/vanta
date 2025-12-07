@@ -48,11 +48,11 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
     const appearances = ["System", "Dark", "Light"] as const;
     // Updated to use actual Gemini Live voices
     const voices = [
-        { id: "Puck", name: "Puck", desc: "Playful & Energetic" },
-        { id: "Charon", name: "Charon", desc: "Deep & Calm" },
-        { id: "Kore", name: "Kore", desc: "Warm & Balanced" },
-        { id: "Fenrir", name: "Fenrir", desc: "Bold & Intense" },
-        { id: "Aoede", name: "Aoede", desc: "Confident & Clear" },
+        { id: "Puck", name: "Axel", desc: "Playful & Energetic" },
+        { id: "Charon", name: "Eli", desc: "Deep & Calm" },
+        { id: "Kore", name: "Luna", desc: "Warm & Balanced" },
+        { id: "Fenrir", name: "Milo", desc: "Bold & Intense" },
+        { id: "Aoede", name: "Lexi", desc: "Confident & Clear" },
     ];
     const baseStyles = ["Default", "Concise", "Detailed", "Friendly", "Professional"];
 
@@ -192,9 +192,14 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                                                             <span className="text-sm">Play</span>
                                                         </button>
                                                         <Dropdown
-                                                            value={settings.voice}
+                                                            value={voices.find(v => v.id === settings.voice)?.name || settings.voice}
                                                             options={voices.map(v => v.name)}
-                                                            onChange={(v) => updateSettings({ voice: v })}
+                                                            onChange={(name) => {
+                                                                const voice = voices.find(v => v.name === name);
+                                                                if (voice) {
+                                                                    updateSettings({ voice: voice.id });
+                                                                }
+                                                            }}
                                                         />
                                                     </div>
                                                 </div>
