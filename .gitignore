@@ -35,6 +35,18 @@ yarn-error.log*
 
 # vercel
 .vercel
+.turbo
+
+# logs
+*.log
+logs
+error.log
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
 
 # typescript
 *.tsbuildinfo
