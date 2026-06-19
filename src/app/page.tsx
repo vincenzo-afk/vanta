@@ -59,7 +59,11 @@ interface Message {
   hasSearch?: boolean; // Whether search was used
 }
 
-// Helper function to get greeting based on day of the week
+/**
+ * Helper function to generate a weekday-specific greeting.
+ * It converts the current day to uppercase and appends the user's name if available.
+ * @param userName - The optional name of the user to include in the greeting.
+ */
 const getWeekdayGreeting = (userName?: string | null) => {
   const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   const dayIndex = new Date().getDay();
@@ -71,7 +75,10 @@ const getWeekdayGreeting = (userName?: string | null) => {
   return dayGreeting;
 };
 
-// Helper function to get time-based greeting
+/**
+ * Helper function to generate a time-based greeting (Morning, Afternoon, Evening).
+ * @param userName - The optional name of the user to include in the greeting.
+ */
 const getTimeBasedGreeting = (userName?: string | null) => {
   const hour = new Date().getHours();
   let greeting = '';
