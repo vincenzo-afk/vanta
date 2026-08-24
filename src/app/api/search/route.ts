@@ -1,9 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SEARCH_TIMEOUT_MS = 12_000;
+const MAX_SEARCH_HTML_BYTES = 512_000;
+const MAX_PAGE_HTML_BYTES = 2_000_000;
+const MAX_RESULTS = 6;
+const MAX_CRAWLS = 4;
+
 export interface SearchResult {
     title: string;
     url: string;
     snippet: string;
+    content?: string;
+    fetched?: boolean;
 }
 
 export interface SearchResponse {
@@ -13,165 +24,203 @@ export interface SearchResponse {
     error?: string;
 }
 
-// DuckDuckGo Instant Answer API (no API key required)
-async function searchDuckDuckGo(query: string): Promise<SearchResult[]> {
-    try {
-        // Use DuckDuckGo HTML search (more reliable for general searches)
-        const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+function decodeHTMLEntities(text: string): string {
+    return text
+        .replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(Number(code)))
+        .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&nbsp;/g, " ");
+}
 
-        const response = await fetch(searchUrl, {
+function stripHtml(html: string): string {
+    return decodeHTMLEntities(
+        html
+            .replace(/<!--[\s\S]*?-->/g, " ")
+            .replace(/<[^>]*>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim(),
+    );
+}
+
+function normalizeSearchUrl(rawUrl: string): string | null {
+    try {
+        const url = new URL(rawUrl, "https://html.duckduckgo.com");
+        if (url.hostname.endsWith("duckduckgo.com") && url.pathname === "/l/") {
+            const target = url.searchParams.get("uddg");
+            if (target) return normalizeSearchUrl(target);
+        }
+        if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+function isPublicUrl(rawUrl: string): boolean {
+    try {
+        const url = new URL(rawUrl);
+        if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+        const host = url.hostname.toLowerCase();
+        if (host === "localhost" || host === "[::1]" || host.endsWith(".localhost") || host.endsWith(".local")) return false;
+        if (/^(10|127)\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) return false;
+        const private172 = host.match(/^172\.(\d{1,3})\./);
+        if (private172 && Number(private172[1]) >= 16 && Number(private172[1]) <= 31) return false;
+        if (host === "0.0.0.0" || host === "::" || host.startsWith("fc") || host.startsWith("fd")) return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function readLimitedText(response: Response, maxBytes: number): Promise<string> {
+    if (!response.body) return (await response.text()).slice(0, maxBytes);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let total = 0;
+    let result = "";
+
+    try {
+        while (total < maxBytes) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const remaining = maxBytes - total;
+            const chunk = value.byteLength > remaining ? value.slice(0, remaining) : value;
+            result += decoder.decode(chunk, { stream: true });
+            total += chunk.byteLength;
+            if (chunk.byteLength < value.byteLength) break;
+        }
+    } finally {
+        await reader.cancel().catch(() => undefined);
+    }
+    return result + decoder.decode();
+}
+
+async function fetchPublicHtml(url: string, maxBytes: number): Promise<{ html: string; finalUrl: string } | null> {
+    let currentUrl = url;
+    for (let redirect = 0; redirect <= 2; redirect += 1) {
+        if (!isPublicUrl(currentUrl)) return null;
+        const response = await fetch(currentUrl, {
+            cache: "no-store",
+            redirect: "manual",
+            signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                'Accept': 'text/html,application/xhtml+xml',
+                "User-Agent": "VantaSearch/1.0 (+https://github.com/vincenzo-afk/vanta)",
+                Accept: "text/html,application/xhtml+xml,text/plain;q=0.8",
             },
         });
 
-        if (!response.ok) {
-            throw new Error(`DuckDuckGo search failed: ${response.status}`);
+        if (response.status >= 300 && response.status < 400) {
+            const location = response.headers.get("location");
+            if (!location) return null;
+            currentUrl = new URL(location, currentUrl).href;
+            continue;
         }
-
-        const html = await response.text();
-
-        // Parse HTML to extract search results
-        const results: SearchResult[] = [];
-
-        // Extract result blocks using regex (simple parsing)
-        const resultRegex = /<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>[\s\S]*?<a[^>]*class="result__snippet"[^>]*>([^<]*)/gi;
-
-        let match;
-        while ((match = resultRegex.exec(html)) !== null && results.length < 5) {
-            const url = match[1];
-            const title = match[2].trim();
-            const snippet = match[3].trim();
-
-            if (url && title) {
-                results.push({
-                    url: url.startsWith('//') ? `https:${url}` : url,
-                    title: decodeHTMLEntities(title),
-                    snippet: decodeHTMLEntities(snippet),
-                });
-            }
-        }
-
-        // Fallback: Try extracting from different HTML structure
-        if (results.length === 0) {
-            const altRegex = /<h2[^>]*class="result__title"[^>]*>[\s\S]*?<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>[\s\S]*?<div[^>]*class="result__body"[^>]*>([^<]*)/gi;
-            while ((match = altRegex.exec(html)) !== null && results.length < 5) {
-                results.push({
-                    url: match[1],
-                    title: decodeHTMLEntities(match[2].trim()),
-                    snippet: decodeHTMLEntities(match[3].trim()),
-                });
-            }
-        }
-
-        return results;
-    } catch (error) {
-        console.error('DuckDuckGo search error:', error);
-        return [];
-    }
-}
-
-function decodeHTMLEntities(text: string): string {
-    return text
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .replace(/&nbsp;/g, ' ')
-        .replace(/<[^>]*>/g, ''); // Remove any remaining HTML tags
-}
-
-// Alternative: Use DuckDuckGo Instant Answer API for quick facts
-async function getInstantAnswer(query: string): Promise<string | null> {
-    try {
-        const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
-
-        const response = await fetch(url);
         if (!response.ok) return null;
-
-        const data = await response.json();
-
-        // Check for abstract (main answer)
-        if (data.Abstract) {
-            return data.Abstract;
-        }
-
-        // Check for answer (direct answer)
-        if (data.Answer) {
-            return data.Answer;
-        }
-
-        // Check for related topics
-        if (data.RelatedTopics && data.RelatedTopics.length > 0) {
-            const topic = data.RelatedTopics[0];
-            if (topic.Text) {
-                return topic.Text;
-            }
-        }
-
-        return null;
-    } catch (error) {
-        console.error('Instant answer error:', error);
-        return null;
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml") && !contentType.includes("text/plain")) return null;
+        return { html: await readLimitedText(response, maxBytes), finalUrl: currentUrl };
     }
+    return null;
+}
+
+function extractReadablePage(html: string): { title: string; text: string } {
+    const title = stripHtml(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").slice(0, 240);
+    const focusedHtml = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1]
+        || html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1]
+        || html;
+    const text = stripHtml(
+        focusedHtml
+            .replace(/<(script|style|nav|footer|header|aside|form|svg)\b[\s\S]*?<\/\1>/gi, " "),
+    ).slice(0, 8_000);
+    return { title, text };
+}
+
+async function searchDuckDuckGo(query: string): Promise<SearchResult[]> {
+    const response = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+        headers: {
+            "User-Agent": "VantaSearch/1.0 (+https://github.com/vincenzo-afk/vanta)",
+            Accept: "text/html,application/xhtml+xml",
+        },
+    });
+    if (!response.ok) throw new Error(`Free web search failed: HTTP ${response.status}`);
+    const html = await readLimitedText(response, MAX_SEARCH_HTML_BYTES);
+    const results: SearchResult[] = [];
+    const resultLink = /class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let match: RegExpExecArray | null;
+
+    while ((match = resultLink.exec(html)) && results.length < MAX_RESULTS) {
+        const url = normalizeSearchUrl(match[1]);
+        const title = stripHtml(match[2]);
+        if (!url || !title || !isPublicUrl(url)) continue;
+        const block = html.slice(match.index, match.index + 2_000);
+        const snippet = stripHtml(block.match(/class=["'][^"']*result__snippet[^"']*["'][^>]*>([\s\S]*?)(?:<\/a>|<\/div>)/i)?.[1] || "");
+        if (!results.some(result => result.url === url)) results.push({ title, url, snippet: snippet.slice(0, 500) });
+    }
+    return results;
+}
+
+async function crawlResults(results: SearchResult[]): Promise<SearchResult[]> {
+    const crawled = await Promise.all(results.slice(0, MAX_CRAWLS).map(async result => {
+        try {
+            const page = await fetchPublicHtml(result.url, MAX_PAGE_HTML_BYTES);
+            if (!page) return result;
+            const readable = extractReadablePage(page.html);
+            if (!readable.text) return result;
+            return {
+                ...result,
+                title: readable.title || result.title,
+                url: page.finalUrl,
+                content: readable.text,
+                fetched: true,
+                snippet: readable.text.slice(0, 500),
+            };
+        } catch (error) {
+            console.warn("Could not crawl search result", result.url, error);
+            return result;
+        }
+    }));
+    return [...crawled, ...results.slice(MAX_CRAWLS)];
+}
+
+function formatGroundedSummary(query: string, results: SearchResult[]): string {
+    if (results.length === 0) return `No public results were found for “${query}”. Try a more specific search.`;
+    return [
+        `Web search results for “${query}” (free DuckDuckGo search with public-page extraction):`,
+        ...results.map((result, index) => [
+            `${index + 1}. ${result.title}`,
+            `URL: ${result.url}`,
+            `Search snippet: ${result.snippet || "No snippet returned."}`,
+            result.content ? `Fetched page text: ${result.content.slice(0, 1_800)}` : "Page text could not be fetched; use the search snippet only.",
+        ].join("\n")),
+    ].join("\n\n").slice(0, 20_000);
 }
 
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { query } = body;
-
-        if (!query || typeof query !== 'string') {
-            return NextResponse.json(
-                { success: false, error: 'Query is required', results: [] },
-                { status: 400 }
-            );
+        const query = typeof body?.query === "string" ? body.query.trim().slice(0, 500) : "";
+        if (!query) {
+            return NextResponse.json({ success: false, error: "Query is required", results: [] } satisfies SearchResponse, { status: 400 });
         }
 
-        // Get search results and instant answer in parallel
-        const [searchResults, instantAnswer] = await Promise.all([
-            searchDuckDuckGo(query),
-            getInstantAnswer(query),
-        ]);
-
-        // Format results for the AI to use
-        let summary = '';
-
-        if (instantAnswer) {
-            summary = `📚 **Quick Answer:**\n${instantAnswer}\n\n`;
-        }
-
-        if (searchResults.length > 0) {
-            summary += `🔍 **Search Results:**\n\n`;
-            searchResults.forEach((result, index) => {
-                summary += `${index + 1}. **${result.title}**\n`;
-                summary += `   ${result.snippet}\n`;
-                summary += `   🔗 ${result.url}\n\n`;
-            });
-        }
-
-        if (!summary) {
-            summary = `No results found for "${query}". Try rephrasing your search.`;
-        }
+        const searchResults = await searchDuckDuckGo(query);
+        const crawledResults = await crawlResults(searchResults);
+        const summary = formatGroundedSummary(query, crawledResults);
 
         return NextResponse.json({
             success: true,
-            results: searchResults,
+            results: crawledResults,
             summary,
-            instantAnswer,
-        });
-
+        } satisfies SearchResponse);
     } catch (error) {
-        console.error('Search API error:', error);
-        return NextResponse.json(
-            {
-                success: false,
-                error: error instanceof Error ? error.message : 'Search failed',
-                results: [],
-            },
-            { status: 500 }
-        );
+        const message = error instanceof Error ? error.message : "Free web search failed";
+        console.error("Search API error:", message);
+        return NextResponse.json({ success: false, error: message, results: [], summary: `I couldn't search the public web right now. ${message}` } satisfies SearchResponse, { status: 502 });
     }
 }

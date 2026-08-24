@@ -22,6 +22,7 @@ import { prepareAttachment } from "@/lib/attachment-utils";
 import type { ChatContent, ChatContentPart } from "@/lib/ai-types";
 import { useVectorStore } from "@/lib/useVectorStore";
 import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
+import type { WebSearchResult } from "@/lib/search-types";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
   Table,
@@ -60,6 +61,7 @@ interface Message {
   thinkingTime?: number;
   searchContext?: string; // Stores search results context
   hasSearch?: boolean; // Whether search was used
+  searchResults?: WebSearchResult[];
 }
 
 /**
@@ -285,6 +287,7 @@ export default function Home() {
       }
 
       let searchContext = '';
+      let webResults: WebSearchResult[] = [];
 
       // If Search Mode is enabled, get search results first
       if (hasSearch) {
@@ -307,7 +310,10 @@ export default function Home() {
           const searchResult = await searchResponse.json();
 
           if (searchResult.success && searchResult.summary) {
-            searchContext = `\n\n---\n**Web Search Results for: "${cleanMessage}"**\n\n${searchResult.summary}\n---\n\nBased on the above search results, please provide a helpful response:`;
+            webResults = Array.isArray(searchResult.results) ? searchResult.results : [];
+            searchContext = `\n\n---\n**Web Search Results for: "${cleanMessage}"**\n\n${searchResult.summary}\n---\n\nUse the sources above as evidence. Mention relevant source links when appropriate and clearly distinguish retrieved facts from your own explanation.`;
+          } else if (searchResult.error) {
+            searchContext = `\n\nWeb search was unavailable: ${searchResult.error}. Do not claim that you searched the web.`;
           }
         } catch (error) {
           console.error('Search error:', error);
@@ -354,6 +360,8 @@ export default function Home() {
                 lastMessage.usedModel = "thinking";
                 lastMessage.usedModelName = "Deep Thinking";
                 lastMessage.providerName = cotResult.provider;
+                lastMessage.hasSearch = hasSearch;
+                lastMessage.searchResults = webResults;
               }
               return [...newMessages];
             });
@@ -544,6 +552,7 @@ export default function Home() {
             lastMessage.providerName = textResult.providerName;
             lastMessage.hasSearch = hasSearch; // Track if search was used
             lastMessage.searchContext = searchContext || undefined;
+            lastMessage.searchResults = webResults;
           }
           return [...newMessages];
         });

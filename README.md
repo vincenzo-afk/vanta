@@ -34,7 +34,7 @@ The application keeps provider credentials on the server for API routes. The Gem
 
 - Multi-provider text generation through OpenRouter, Google AI, xAI, DeepSeek, Perplexity, and Hugging Face integrations present in the source code.
 - Automatic intent routing for conversation, coding, analysis, search, image, and video requests.
-- Search augmentation through the `/api/search` route, backed by DuckDuckGo requests.
+- ✅ Real free web search through DuckDuckGo HTML results, public-page crawling, bounded readable-text extraction, source links, and search snippets.
 - Persistent user memory for explicit facts such as `Remember that I prefer concise answers`, plus the existing profile notes in Settings.
 - Image, PDF, TXT, Markdown, CSV, JSON, XML, and HTML uploads up to 8 MB; compatible models receive the content as multimodal input or extracted text.
 - Capability-aware upload routing: Vanta Best sends attachments to configured Gemini multimodal models, while text-only selections return a readable explanation instead of silently failing.
@@ -141,7 +141,7 @@ Providers without configured credentials are skipped or return a clear configura
 
 The main page is available at `/`. The dedicated voice experience is available at `/voice`. Pricing and theme demonstration pages are available at `/pricing` and `/theme-demo`.
 
-The chat composer supports normal messages and can route requests to search, thinking, image, or video workflows. Upload an image or supported document with the paperclip control, then ask a question about it. The model selector retrieves the combined model catalog from `/api/models` and allows the user to choose a specific model when available.
+The chat composer supports normal messages and can route requests to search, thinking, image, or video workflows. Enable **Search** to query the public web without a paid search API key. Vanta searches DuckDuckGo, fetches up to four public result pages, extracts bounded readable text, and shows source cards with links and snippets below the response. Search evidence is also passed into both normal model responses and the deep-thinking workflow. Upload an image or supported document with the paperclip control, then ask a question about it. The model selector retrieves the combined model catalog from `/api/models` and allows the user to choose a specific model when available.
 
 To save a memory, write an explicit request such as `Remember that I prefer concise answers`, or add profile information under Settings → Personalization → About you. Saved memories are kept in the browser’s persisted Zustand store, can be removed individually, and are included only when **Reference saved memories** is enabled. Raw uploaded file data is used for the active request and is not written to chat history; only attachment name, type, and size metadata are persisted.
 
@@ -267,11 +267,14 @@ vanta/
 - ✅ Capability-aware multimodal routing with readable text errors when a selected model cannot analyze an upload.
 - ✅ Custom local vector search over extracted document chunks and saved memory items using deterministic hashed embeddings and cosine similarity.
 - ✅ Automated lint, TypeScript, and production-build validation in GitHub Actions.
+- ✅ Free search mode with public-page crawling, bounded extraction, grounded context, and clickable source cards.
 
 ### Known limitations
 
 - The repository does not currently include an automated unit or integration test suite.
 - The available provider model list depends on which credentials are configured and whether external provider requests succeed.
+- Free web search depends on DuckDuckGo being reachable from the server; pages that block automated fetching remain available as search snippets only.
+- Crawling is limited to public HTTP(S) pages, two redirects, four pages per query, 2 MB per page, and 8,000 characters of extracted text per page.
 - The voice experience requires a browser-accessible Gemini Live key and microphone permission.
 - PDF attachments currently require a configured Google AI server key and a Gemini multimodal model; text-only or non-Google selections return an explanatory text error.
 - The repository contains no Docker, Kubernetes, or platform-specific deployment manifest.

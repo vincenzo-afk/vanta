@@ -6,6 +6,7 @@ import { Copy, RotateCcw, Brain, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { CodeBlock } from "./code-block";
+import type { WebSearchResult } from "@/lib/search-types";
 
 interface Message {
     role: 'user' | 'assistant';
@@ -24,6 +25,7 @@ interface Message {
     thinkingTime?: number;
     searchContext?: string;
     hasSearch?: boolean;
+    searchResults?: WebSearchResult[];
 }
 
 interface QAPair {
@@ -271,6 +273,33 @@ export function FullPageChat({
                                                     ) : (
                                                         renderContent(pair.answer.content)
                                                     )}
+                                                </div>
+                                            )}
+
+                                            {pair.answer.searchResults && pair.answer.searchResults.length > 0 && (
+                                                <div className="mt-6 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+                                                    <div className="mb-3 flex items-center gap-2 text-sm font-medium text-blue-300">
+                                                        <Search className="h-4 w-4" />
+                                                        Sources searched ({pair.answer.searchResults.length})
+                                                    </div>
+                                                    <div className="space-y-3">
+                                                        {pair.answer.searchResults.map((source, sourceIndex) => (
+                                                            <a
+                                                                key={`${source.url}-${sourceIndex}`}
+                                                                href={source.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="block rounded-lg border border-white/5 p-3 transition-colors hover:bg-white/5"
+                                                            >
+                                                                <div className="flex items-center justify-between gap-3">
+                                                                    <span className="line-clamp-1 text-sm font-medium text-white/90">{sourceIndex + 1}. {source.title}</span>
+                                                                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-white/40">{source.fetched ? 'Crawled' : 'Search result'}</span>
+                                                                </div>
+                                                                <span className="mt-1 block break-all text-xs text-blue-300/70">{source.url}</span>
+                                                                <span className="mt-2 block line-clamp-3 text-xs leading-relaxed text-white/55">{source.snippet}</span>
+                                                            </a>
+                                                        ))}
+                                                    </div>
                                                 </div>
                                             )}
 
