@@ -61,7 +61,7 @@ flowchart LR
 
 | Area | Technologies verified in the repository |
 |---|---|
-| Framework | Next.js 16.0.7 with the App Router |
+| Framework | Next.js 16.3.2 with the App Router |
 | Language | TypeScript 5.x; React 19.2.0; React DOM 19.2.0 |
 | Styling | Tailwind CSS 4.x, PostCSS, `tw-animate-css` |
 | UI and motion | Radix UI, Framer Motion 12.23.25, Motion 12.23.25, Lucide React |
