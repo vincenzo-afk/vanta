@@ -8,6 +8,13 @@ import {
     getModel,
     AIModel
 } from "./ai-config";
+import {
+    getTextFromContent,
+    hasRichContent,
+    type ChatMessage,
+} from "./ai-types";
+
+export type { ChatMessage } from "./ai-types";
 
 interface OpenRouterModelRecord {
     id: string;
@@ -24,16 +31,46 @@ interface GoogleModelRecord {
     supportedGenerationMethods?: string[];
 }
 
-export interface ChatMessage {
-    role: "system" | "user" | "assistant";
-    content: string;
-}
-
 export interface AIRequest {
     messages: ChatMessage[];
     model?: string;
     temperature?: number;
     max_tokens?: number;
+    memory?: string;
+}
+
+function hasAttachments(messages: ChatMessage[]): boolean {
+    return messages.some(message => hasRichContent(message.content));
+}
+
+function supportsMultimodal(model: AIModel): boolean {
+    if (model.capabilities?.includes("multimodal") === true) return true;
+    return /vision|vl|gemini|gpt-4o|claude-3|claude-4|pixtral/i.test(model.id);
+}
+
+function hasDocumentAttachment(messages: ChatMessage[]): boolean {
+    return messages.some(message =>
+        Array.isArray(message.content) && message.content.some(part => part.type === "document")
+    );
+}
+
+function getConfiguredMultimodalModel(): AIModel | null {
+    if (!API_KEYS.GOOGLE_AI) return null;
+    return PREDEFINED_MODELS.find(model => model.type === "text" && model.provider === "google" && supportsMultimodal(model)) || null;
+}
+
+function unsupportedAttachmentResponse(model: AIModel | null, reason: string): AIResponse {
+    const modelName = model?.name || model?.id || "the selected model";
+    const content = `I can’t analyze the uploaded image or document with ${modelName}. ${reason} Please select a Gemini multimodal model or choose Vanta Best so I can route the file to a compatible model.`;
+    return {
+        success: false,
+        content,
+        model: model?.id || "multimodal-error",
+        modelName,
+        provider: model?.provider || "vanta",
+        providerName: model?.providerName || "Vanta",
+        error: content,
+    };
 }
 
 export interface AIResponse {
@@ -177,10 +214,14 @@ async function callOpenRouter(request: AIRequest, modelId: string): Promise<AIRe
         }
 
         const data = await response.json();
+        const content = typeof data.choices?.[0]?.message?.content === "string"
+            ? data.choices[0].message.content
+            : "";
+        if (!content.trim()) throw new Error("The selected model returned no text answer for this request.");
 
         return {
             success: true,
-            content: data.choices?.[0]?.message?.content || "",
+            content,
             model: modelId,
             modelName: model.name,
             provider: "openrouter",
@@ -225,10 +266,14 @@ async function callPerplexity(request: AIRequest, modelId: string): Promise<AIRe
         }
 
         const data = await response.json();
+        const content = typeof data.choices?.[0]?.message?.content === "string"
+            ? data.choices[0].message.content
+            : "";
+        if (!content.trim()) throw new Error("The selected model returned no text answer for this request.");
 
         return {
             success: true,
-            content: data.choices?.[0]?.message?.content || "",
+            content,
             model: modelId,
             modelName: model.name,
             provider: "perplexity",
@@ -258,7 +303,26 @@ async function callGoogleAI(request: AIRequest, modelId: string): Promise<AIResp
             .filter(m => m.role !== "system")
             .map(m => ({
                 role: m.role === "assistant" ? "model" : "user",
-                parts: [{ text: m.content }],
+                parts: typeof m.content === "string"
+                    ? [{ text: m.content }]
+                    : m.content.map(part => {
+                        if (part.type === "text") return { text: part.text };
+                        if (part.type === "image_url") {
+                            const [header, data] = part.image_url.url.split(",", 2);
+                            return {
+                                inlineData: {
+                                    mimeType: header.match(/^data:([^;]+);/)?.[1] || "image/jpeg",
+                                    data: data || part.image_url.url,
+                                },
+                            };
+                        }
+                        return {
+                            inlineData: {
+                                mimeType: part.document.mimeType,
+                                data: part.document.data,
+                            },
+                        };
+                    }),
             }));
 
         const systemInstruction = request.messages.find(m => m.role === "system");
@@ -287,7 +351,11 @@ async function callGoogleAI(request: AIRequest, modelId: string): Promise<AIResp
         }
 
         const data = await response.json();
-        const content = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const content = data.candidates?.[0]?.content?.parts
+            ?.filter((part: { text?: string }) => typeof part.text === "string")
+            .map((part: { text?: string }) => part.text)
+            .join("\n") || "";
+        if (!content.trim()) throw new Error("The selected model returned no text answer for this image or document.");
 
         return {
             success: true,
@@ -340,10 +408,14 @@ async function callGrok(request: AIRequest, modelId: string): Promise<AIResponse
         }
 
         const data = await response.json();
+        const content = typeof data.choices?.[0]?.message?.content === "string"
+            ? data.choices[0].message.content
+            : "";
+        if (!content.trim()) throw new Error("The selected model returned no text answer for this request.");
 
         return {
             success: true,
-            content: data.choices?.[0]?.message?.content || "",
+            content,
             model: modelId,
             modelName: model.name,
             provider: "grok",
@@ -368,10 +440,20 @@ export async function generateTextMultiProvider(request: AIRequest): Promise<AIR
     let modelId = request.model || "vanta-best";
     let selectedModel: AIModel;
 
-    // Handle Vanta Best model selection
-    if (modelId === "vanta-best") {
+    const attachmentPresent = hasAttachments(request.messages);
+    const documentPresent = hasDocumentAttachment(request.messages);
+
+    // Vanta Best routes rich attachments to the configured Gemini multimodal model.
+    if (modelId === "vanta-best" && attachmentPresent) {
+        const multimodalModel = getConfiguredMultimodalModel();
+        if (!multimodalModel) {
+            return unsupportedAttachmentResponse(null, "No configured multimodal provider is available on this server.");
+        }
+        selectedModel = multimodalModel;
+        modelId = multimodalModel.id;
+    } else if (modelId === "vanta-best") {
         const lastUserMessage = request.messages.filter(m => m.role === "user").pop();
-        const intent = lastUserMessage ? detectIntent(lastUserMessage.content) : "conversation";
+        const intent = lastUserMessage ? detectIntent(getTextFromContent(lastUserMessage.content)) : "conversation";
 
         // Return special response for image/video intents
         if (intent === "image") {
@@ -424,6 +506,17 @@ export async function generateTextMultiProvider(request: AIRequest): Promise<AIR
             providerName: providerNames[detectedProvider],
             type: "text" as const
         };
+
+        if (attachmentPresent && !supportsMultimodal(selectedModel)) {
+            return unsupportedAttachmentResponse(selectedModel, "This model is text-only and cannot see image or PDF data.");
+        }
+    }
+
+    if (attachmentPresent && documentPresent && selectedModel.provider !== "google") {
+        return unsupportedAttachmentResponse(selectedModel, "PDF attachments currently require a Gemini model because this provider does not accept the document content format used by Vanta.");
+    }
+    if (attachmentPresent && selectedModel.provider === "google" && !API_KEYS.GOOGLE_AI) {
+        return unsupportedAttachmentResponse(selectedModel, "The Google AI server credential is not configured.");
     }
 
     // Add system message if not present
@@ -474,7 +567,17 @@ Always follow this style, no exceptions.`,
             ...request.messages,
         ];
 
-    const requestWithSystem = { ...request, messages: messagesWithSystem };
+    const memoryInstruction = request.memory?.trim()
+        ? `\n\nPERSISTENT USER MEMORY (use only when relevant; never claim to remember anything not listed):\n${request.memory.trim().slice(0, 8000)}`
+        : "";
+    const requestWithSystem = {
+        ...request,
+        messages: messagesWithSystem.map(message =>
+            message.role === "system" && typeof message.content === "string"
+                ? { ...message, content: `${message.content}${memoryInstruction}` }
+                : message
+        ),
+    };
 
     // Route to the correct provider
     const provider = selectedModel.provider;
@@ -522,10 +625,14 @@ async function callDeepSeek(request: AIRequest, modelId: string): Promise<AIResp
         }
 
         const data = await response.json();
+        const content = typeof data.choices?.[0]?.message?.content === "string"
+            ? data.choices[0].message.content
+            : "";
+        if (!content.trim()) throw new Error("The selected model returned no text answer for this request.");
 
         return {
             success: true,
-            content: data.choices?.[0]?.message?.content || "",
+            content,
             model: modelId,
             modelName: model.name,
             provider: "deepseek",

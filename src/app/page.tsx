@@ -16,7 +16,10 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { SettingsPanel } from "@/components/ui/settings-panel";
 import { ThinkingPanel } from "@/components/ui/thinking-panel";
 import { useThinkingStore } from "@/lib/useThinkingStore";
-import { useChatHistoryStore } from "@/lib/useChatHistoryStore";
+import { useChatHistoryStore, type ChatAttachment } from "@/lib/useChatHistoryStore";
+import { buildMemoryContext, extractExplicitMemory } from "@/lib/memory";
+import { prepareAttachment } from "@/lib/attachment-utils";
+import type { ChatContent, ChatContentPart } from "@/lib/ai-types";
 import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
@@ -47,6 +50,7 @@ interface Message {
   usedModelName?: string;
   provider?: string;
   providerName?: string;
+  attachments?: ChatAttachment[];
   // Chain of Thought / Thinking fields
   thinking?: string;
   thinkingLine?: string;
@@ -133,6 +137,8 @@ export default function Home() {
     setCurrentSession,
     addMessageToSession,
     settings: userSettings,
+    memories,
+    addMemory,
   } = useChatHistoryStore();
 
   // Image gallery store
@@ -163,6 +169,7 @@ export default function Home() {
             usedModel: m.usedModel,
             usedModelName: m.usedModelName,
             provider: m.provider,
+            attachments: m.attachments,
           }));
           setMessages(loadedMessages);
         }
@@ -197,15 +204,36 @@ export default function Home() {
       .replace(/^\[Search\]\s*/i, '')
       .replace(/^\[Think\]\s*/i, '');
 
-    // Add user message
-    setMessages(prev => [...prev, { role: 'user', content: message, files }]);
+    let attachmentParts: ChatContentPart[] = [];
+    let attachmentError: string | null = null;
+    if (files?.length) {
+      try {
+        attachmentParts = await Promise.all(files.slice(0, 4).map(prepareAttachment));
+      } catch (error) {
+        attachmentError = error instanceof Error ? error.message : 'I could not read the uploaded file.';
+      }
+    }
 
-    // Save to chat history
-    if (currentSessionId) {
+    const explicitMemory = userSettings.memoryEnabled ? extractExplicitMemory(cleanMessage) : null;
+    if (explicitMemory) addMemory(explicitMemory);
+
+    const attachmentMetadata: ChatAttachment[] | undefined = files?.length
+      ? files.map(file => ({ name: file.name, type: file.type, size: file.size }))
+      : undefined;
+    const memoryContext = userSettings.memoryEnabled
+      ? buildMemoryContext(memories, userSettings.moreAboutYou)
+      : '';
+
+    // Add user message
+    setMessages(prev => [...prev, { role: 'user', content: message, files, attachments: attachmentMetadata }]);
+
+    // Save only metadata and text to local history; raw file data remains ephemeral.
+    if (currentSessionId && userSettings.historyEnabled) {
       addMessageToSession(currentSessionId, {
         role: 'user',
         content: message,
         timestamp: Date.now(),
+        attachments: attachmentMetadata,
       });
     }
 
@@ -217,6 +245,15 @@ export default function Home() {
     }]);
 
     try {
+      if (attachmentError) {
+        const errorText = `I couldn't analyze the uploaded file. ${attachmentError}`;
+        setMessages(prev => prev.map((item, index) => index === prev.length - 1 ? { ...item, isLoading: false, content: errorText } : item));
+        if (currentSessionId && userSettings.historyEnabled) {
+          addMessageToSession(currentSessionId, { role: 'assistant', content: errorText, timestamp: Date.now() });
+        }
+        return;
+      }
+
       let searchContext = '';
 
       // If Search Mode is enabled, get search results first
@@ -248,7 +285,7 @@ export default function Home() {
       }
 
       // If Think Mode is enabled, use Chain-of-Thought
-      if (hasThink && cleanMessage.trim()) {
+      if (hasThink && cleanMessage.trim() && !files?.length) {
         setIsThinking(true);
         try {
           setMessages(prev => {
@@ -266,7 +303,7 @@ export default function Home() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               query: cleanMessage,
-              context: searchContext || ''
+              context: [searchContext, memoryContext].filter(Boolean).join('\n\n')
             }),
           });
 
@@ -324,25 +361,28 @@ export default function Home() {
         return [...newMessages];
       });
 
-      // First, call the text API to determine intent and get response
+      // First, call the text API to determine intent and get response.
       const chatHistory = messages.filter(m => !m.isLoading).map(m => ({
         role: m.role,
         content: m.content,
       }));
 
-      // Add search context to the message if available
-      const messageWithContext = searchContext
+      // Rich content is kept on the request only; it is never persisted in local history.
+      const textWithContext = searchContext
         ? `${cleanMessage}${searchContext}`
         : cleanMessage;
-
+      const messageContent: ChatContent = attachmentParts.length
+        ? [{ type: 'text', text: textWithContext || 'Please analyze the uploaded file.' }, ...attachmentParts]
+        : textWithContext;
       const textResponse = await fetch('/api/text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: [...chatHistory, { role: 'user', content: messageWithContext }],
-          model: selectedModel, // Use selected model from store
+          messages: [...chatHistory, { role: 'user', content: messageContent }],
+          model: selectedModel,
           customInstructions: userSettings.customInstructions,
           nickname: userSettings.nickname,
+          memory: memoryContext,
         }),
       });
 
@@ -354,7 +394,7 @@ export default function Home() {
       }
 
       // Check if this requires image/video generation
-      if (textResult.intent === 'image' || textResult.requiresGeneration && textResult.intent === 'image') {
+      if (textResult.success && (textResult.intent === 'image' || textResult.requiresGeneration && textResult.intent === 'image')) {
         // Update to show generating image
         setMessages(prev => {
           const newMessages = [...prev];
@@ -413,7 +453,7 @@ export default function Home() {
           return [...newMessages];
         });
 
-      } else if (textResult.intent === 'video' || textResult.requiresGeneration && textResult.intent === 'video') {
+      } else if (textResult.success && (textResult.intent === 'video' || textResult.requiresGeneration && textResult.intent === 'video')) {
         // Update to show generating video
         setMessages(prev => {
           const newMessages = [...prev];
@@ -496,7 +536,7 @@ export default function Home() {
           const lastMessage = newMessages[newMessages.length - 1];
           if (lastMessage.isLoading) {
             lastMessage.isLoading = false;
-            lastMessage.content = `Sorry, I encountered an error: ${textResult.error || 'Unknown error'}. Please try again.`;
+            lastMessage.content = textResult.content || `Sorry, I encountered an error: ${textResult.error || 'Unknown error'}. Please try again.`;
           }
           return [...newMessages];
         });
@@ -815,12 +855,12 @@ export default function Home() {
                               </div>
                             )
                           )}
-                          {msg.files && msg.files.length > 0 && (
+                          {((msg.files && msg.files.length > 0) || (msg.attachments && msg.attachments.length > 0)) && (
                             <div className="mt-2 flex flex-wrap gap-2">
-                              {msg.files.map((file, i) => (
-                                <div key={i} className="flex items-center gap-2 bg-black/20 rounded p-2 text-xs">
+                              {(msg.files?.map(file => file.name) || msg.attachments?.map(file => file.name) || []).map((name, i) => (
+                                <div key={`${name}-${i}`} className="flex items-center gap-2 bg-black/20 rounded p-2 text-xs">
                                   <span>📎</span>
-                                  <span>{file.name}</span>
+                                  <span>{name}</span>
                                 </div>
                               ))}
                             </div>

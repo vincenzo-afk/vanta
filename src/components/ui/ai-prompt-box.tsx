@@ -7,6 +7,7 @@ import { ArrowUp, Paperclip, Square, X, Globe, Brain, Sparkles, Loader2, Mic } f
 import { motion, AnimatePresence } from "framer-motion";
 import { useThinkingStore } from "@/lib/useThinkingStore";
 import { useRouter } from "next/navigation";
+import { attachmentAcceptAttribute, isSupportedAttachment, MAX_ATTACHMENT_BYTES } from "@/lib/attachment-utils";
 
 // Utility function for className merging
 const cn = (...classes: (string | undefined | null | false)[]) => classes.filter(Boolean).join(" ");
@@ -365,6 +366,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
     const [filePreviews, setFilePreviews] = React.useState<{ [key: string]: string }>({});
     const [selectedImage, setSelectedImage] = React.useState<string | null>(null);
     const [showSearch, setShowSearch] = React.useState(false);
+    const [fileError, setFileError] = React.useState<string | null>(null);
     const { thinkMode, toggleThinkMode, isThinking } = useThinkingStore();
     const uploadInputRef = React.useRef<HTMLInputElement>(null);
     const promptBoxRef = React.useRef<HTMLDivElement>(null);
@@ -386,18 +388,23 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
     };
 
     const processFile = React.useCallback((file: File) => {
-        if (!file.type.startsWith("image/")) {
-            console.log("Only image files are allowed");
+        setFileError(null);
+        if (!isSupportedAttachment(file)) {
+            setFileError("Upload an image or a PDF, Word, Excel, PowerPoint, TXT, Markdown, CSV, JSON, XML, or HTML file.");
             return;
         }
-        if (file.size > 10 * 1024 * 1024) {
-            console.log("File too large (max 10MB)");
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+            setFileError("Attachments must be 8 MB or smaller.");
             return;
         }
         setFiles([file]);
-        const reader = new FileReader();
-        reader.onload = (e) => setFilePreviews({ [file.name]: e.target?.result as string });
-        reader.readAsDataURL(file);
+        if (file.type.startsWith("image/")) {
+            const reader = new FileReader();
+            reader.onload = (e) => setFilePreviews({ [file.name]: e.target?.result as string });
+            reader.readAsDataURL(file);
+        } else {
+            setFilePreviews({});
+        }
     }, []);
 
     const handleDragOver = React.useCallback((e: React.DragEvent) => {
@@ -414,8 +421,9 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
         e.preventDefault();
         e.stopPropagation();
         const files = Array.from(e.dataTransfer.files);
-        const imageFiles = files.filter((file) => file.type.startsWith("image/"));
-        if (imageFiles.length > 0) processFile(imageFiles[0]);
+        const supportedFiles = files.filter(isSupportedAttachment);
+        if (supportedFiles.length > 0) processFile(supportedFiles[0]);
+        else setFileError("Upload an image or a PDF, Word, Excel, PowerPoint, TXT, Markdown, CSV, JSON, XML, or HTML file.");
     }, [processFile]);
 
     const handleRemoveFile = (index: number) => {
@@ -462,6 +470,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
             setInput("");
             setFiles([]);
             setFilePreviews({});
+            setFileError(null);
         }
     };
 
@@ -503,11 +512,15 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
             >
+                {fileError && (
+                    <p className="px-1 pb-2 text-xs text-red-300" role="alert">{fileError}</p>
+                )}
+
                 {files.length > 0 && (
                     <div className="flex flex-wrap gap-2 p-0 pb-1 transition-all duration-300">
                         {files.map((file, index) => (
                             <div key={index} className="relative group">
-                                {file.type.startsWith("image/") && filePreviews[file.name] && (
+                                {file.type.startsWith("image/") && filePreviews[file.name] ? (
                                     <div
                                         className="w-16 h-16 rounded-xl overflow-hidden cursor-pointer transition-all duration-300"
                                         onClick={() => openImageModal(filePreviews[file.name])}
@@ -517,17 +530,21 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
                                             alt={file.name}
                                             className="h-full w-full object-cover"
                                         />
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleRemoveFile(index);
-                                            }}
-                                            className="absolute top-1 right-1 rounded-full bg-black/70 p-0.5 opacity-100 transition-opacity"
-                                        >
-                                            <X className="h-3 w-3 text-white" />
-                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70">
+                                        <Paperclip className="h-4 w-4 text-purple-300" />
+                                        <span className="max-w-40 truncate">{file.name}</span>
                                     </div>
                                 )}
+                                <button
+                                    type="button"
+                                    onClick={() => handleRemoveFile(index)}
+                                    className="absolute -right-1 -top-1 rounded-full bg-black/80 p-0.5 text-white"
+                                    aria-label={`Remove ${file.name}`}
+                                >
+                                    <X className="h-3 w-3" />
+                                </button>
                             </div>
                         ))}
                     </div>
@@ -552,7 +569,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
                     <div
                         className="flex items-center gap-1 transition-opacity duration-300 opacity-100 visible"
                     >
-                        <PromptInputAction tooltip="Upload image">
+                        <PromptInputAction tooltip="Upload image or document">
                             <button
                                 onClick={() => uploadInputRef.current?.click()}
                                 className="flex h-8 w-8 text-[#9CA3AF] cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-gray-600/30 hover:text-[#D1D5DB]"
@@ -566,7 +583,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
                                         if (e.target.files && e.target.files.length > 0) processFile(e.target.files[0]);
                                         if (e.target) e.target.value = "";
                                     }}
-                                    accept="image/*"
+                                    accept={attachmentAcceptAttribute()}
                                 />
                             </button>
                         </PromptInputAction>

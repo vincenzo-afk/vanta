@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateTextMultiProvider, fetchAllModels, detectIntent } from "@/lib/ai-client";
 import { PREDEFINED_MODELS } from "@/lib/ai-config";
+import { getTextFromContent, isChatMessage, type ChatMessage } from "@/lib/ai-types";
 
 // GET: Fetch all available models from all providers
 export async function GET() {
@@ -44,18 +45,20 @@ export async function GET() {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { messages, model, temperature, max_tokens, customInstructions, nickname } = body;
+        const { messages: rawMessages, model, temperature, max_tokens, customInstructions, nickname, memory } = body;
 
-        if (!messages || !Array.isArray(messages) || messages.length === 0) {
+        if (!Array.isArray(rawMessages) || rawMessages.length === 0 || !rawMessages.every(isChatMessage)) {
             return NextResponse.json(
-                { error: "Messages array is required" },
+                { content: "I couldn't understand the message format. Please try again with text or a supported image/document.", error: "Messages array is required" },
                 { status: 400 }
             );
         }
 
-        // Detect intent for routing
-        const lastUserMessage = messages.filter((m: { role: string }) => m.role === "user").pop();
-        const intent = detectIntent(lastUserMessage?.content || "");
+        const messages: ChatMessage[] = rawMessages;
+
+        // Detect intent for routing using only text parts of rich messages.
+        const lastUserMessage = messages.filter(m => m.role === "user").pop();
+        const intent = detectIntent(lastUserMessage ? getTextFromContent(lastUserMessage.content) : "");
 
         // Prepare messages with custom instructions if provided
         const enrichedMessages = [...messages];
@@ -92,6 +95,7 @@ export async function POST(request: NextRequest) {
             model: model || "vanta-best",
             temperature,
             max_tokens,
+            memory: typeof memory === "string" ? memory.slice(0, 8000) : undefined,
         });
 
         // Check if this is an image/video routing response

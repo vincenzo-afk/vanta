@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     X, Settings, Bell, Shield,
     UserCog, Database, Lock, User, ChevronDown, ChevronUp, Play,
-    LayoutGrid, Brain, Check
+    LayoutGrid, Brain, Check, Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
@@ -23,7 +23,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(true);
 
     // Use persisted settings from store
-    const { settings, updateSettings } = useChatHistoryStore();
+    const { settings, updateSettings, memories, removeMemory, clearMemories } = useChatHistoryStore();
 
     const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
         { id: "general", label: "General", icon: <Settings className="w-4 h-4" /> },
@@ -291,10 +291,37 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                                                             <span className="text-lg font-medium text-white">Memory</span>
                                                             <Brain className="w-4 h-4 text-white/40" />
                                                         </div>
-                                                        <button className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-sm text-white transition-colors">
-                                                            Manage
+                                                        <button
+                                                            type="button"
+                                                            onClick={clearMemories}
+                                                            disabled={memories.length === 0}
+                                                            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 text-sm text-white transition-colors"
+                                                        >
+                                                            Clear all
                                                         </button>
                                                     </div>
+
+                                                    {settings.memoryEnabled && memories.length > 0 && (
+                                                        <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                                                            <div className="flex items-center justify-between text-xs text-white/50">
+                                                                <span>Saved memories ({memories.length})</span>
+                                                                <span>Stored locally</span>
+                                                            </div>
+                                                            {memories.slice(0, 10).map(memory => (
+                                                                <div key={memory.id} className="flex items-start gap-2 rounded-lg bg-white/5 px-3 py-2">
+                                                                    <p className="min-w-0 flex-1 text-sm text-white/80">{memory.content}</p>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => removeMemory(memory.id)}
+                                                                        className="shrink-0 rounded p-1 text-white/40 hover:bg-red-500/20 hover:text-red-300"
+                                                                        aria-label={`Remove memory: ${memory.content}`}
+                                                                    >
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    </button>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
 
                                                     <div className="space-y-4">
                                                         <ToggleSetting

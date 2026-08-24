@@ -1,6 +1,19 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+export interface ChatAttachment {
+    name: string;
+    type: string;
+    size: number;
+}
+
+export interface MemoryRecord {
+    id: string;
+    content: string;
+    source: 'explicit' | 'profile';
+    createdAt: number;
+}
+
 export interface ChatMessage {
     role: 'user' | 'assistant';
     content: string;
@@ -11,6 +24,7 @@ export interface ChatMessage {
     isImageGeneration?: boolean;
     isVideoGeneration?: boolean;
     generatedUrl?: string;
+    attachments?: ChatAttachment[];
 }
 
 export interface ChatSession {
@@ -54,6 +68,7 @@ interface ChatHistoryState {
 
     // User Settings
     settings: UserSettings;
+    memories: MemoryRecord[];
 
     // Actions - Sessions
     createNewSession: () => string;
@@ -67,6 +82,11 @@ interface ChatHistoryState {
     // Actions - Settings
     updateSettings: (settings: Partial<UserSettings>) => void;
     resetSettings: () => void;
+
+    // Actions - Memory
+    addMemory: (content: string, source?: MemoryRecord['source']) => void;
+    removeMemory: (memoryId: string) => void;
+    clearMemories: () => void;
 }
 
 const defaultSettings: UserSettings = {
@@ -108,6 +128,7 @@ export const useChatHistoryStore = create<ChatHistoryState>()(
             sessions: [],
             currentSessionId: null,
             settings: defaultSettings,
+            memories: [],
 
             createNewSession: () => {
                 const newSession: ChatSession = {
@@ -197,6 +218,34 @@ export const useChatHistoryStore = create<ChatHistoryState>()(
             resetSettings: () => {
                 set({ settings: defaultSettings });
             },
+
+            addMemory: (content: string, source: MemoryRecord['source'] = 'explicit') => {
+                const normalized = content.trim().replace(/\s+/g, ' ');
+                if (!normalized) return;
+
+                set(state => {
+                    const duplicate = state.memories.some(memory =>
+                        memory.content.localeCompare(normalized, undefined, { sensitivity: 'accent' }) === 0
+                    );
+                    if (duplicate) return state;
+
+                    const memory: MemoryRecord = {
+                        id: `memory_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                        content: normalized.slice(0, 500),
+                        source,
+                        createdAt: Date.now(),
+                    };
+                    return { memories: [memory, ...state.memories].slice(0, 50) };
+                });
+            },
+
+            removeMemory: (memoryId: string) => {
+                set(state => ({ memories: state.memories.filter(memory => memory.id !== memoryId) }));
+            },
+
+            clearMemories: () => {
+                set({ memories: [] });
+            },
         }),
         {
             name: 'vanta-chat-history',
@@ -204,6 +253,7 @@ export const useChatHistoryStore = create<ChatHistoryState>()(
                 sessions: state.sessions.slice(0, 100), // Keep max 100 sessions
                 currentSessionId: state.currentSessionId,
                 settings: state.settings,
+                memories: state.memories.slice(0, 50),
             }),
         }
     )

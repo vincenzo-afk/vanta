@@ -35,6 +35,9 @@ The application keeps provider credentials on the server for API routes. The Gem
 - Multi-provider text generation through OpenRouter, Google AI, xAI, DeepSeek, Perplexity, and Hugging Face integrations present in the source code.
 - Automatic intent routing for conversation, coding, analysis, search, image, and video requests.
 - Search augmentation through the `/api/search` route, backed by DuckDuckGo requests.
+- Persistent user memory for explicit facts such as `Remember that I prefer concise answers`, plus the existing profile notes in Settings.
+- Image, PDF, TXT, Markdown, CSV, JSON, XML, and HTML uploads up to 8 MB; compatible models receive the content as multimodal input or extracted text.
+- Capability-aware upload routing: Vanta Best sends attachments to configured Gemini multimodal models, while text-only selections return a readable explanation instead of silently failing.
 - Image generation through Hugging Face Inference with a Fal.ai fallback path.
 - Queued video generation and status polling through Fal.ai.
 - Thinking analysis with structured JSON output and provider fallback.
@@ -125,13 +128,24 @@ Open [***REMOVED***](***REMOVED***).
 | `NEXT_PUBLIC_SUPABASE_URL` | Browser/server | Enables the optional Supabase client. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Browser/server | Supabase anonymous client key used with the configured project URL. |
 
+### Upload and memory behavior
+
+The composer accepts images and common document formats up to 8 MB. Images and PDFs are encoded only for the active request. Text documents are converted to a bounded text part in the browser. Raw attachment data is not written to local chat history; only file name, MIME type, and size metadata are persisted.
+
+`Remember that ...` and clear personal statements such as `I prefer concise answers` are saved as explicit memories when **Reference saved memories** is enabled. Profile notes entered under **Settings → Personalization → About you** are also included in the memory context. Saved memory records remain in the browser’s persisted Zustand store and can be removed individually or cleared together.
+
+
 Providers without configured credentials are skipped or return a clear configuration error; the static model catalog remains available.
 
 ## Usage
 
 The main page is available at `/`. The dedicated voice experience is available at `/voice`. Pricing and theme demonstration pages are available at `/pricing` and `/theme-demo`.
 
-The chat composer supports normal messages and can route requests to search, thinking, image, or video workflows. The model selector retrieves the combined model catalog from `/api/models` and allows the user to choose a specific model when available.
+The chat composer supports normal messages and can route requests to search, thinking, image, or video workflows. Upload an image or supported document with the paperclip control, then ask a question about it. The model selector retrieves the combined model catalog from `/api/models` and allows the user to choose a specific model when available.
+
+To save a memory, write an explicit request such as `Remember that I prefer concise answers`, or add profile information under Settings → Personalization → About you. Saved memories are kept in the browser’s persisted Zustand store, can be removed individually, and are included only when **Reference saved memories** is enabled. Raw uploaded file data is used for the active request and is not written to chat history; only attachment name, type, and size metadata are persisted.
+
+If an uploaded file cannot be read, the selected model is text-only, or no configured multimodal provider is available, the assistant returns a normal text response explaining the reason and the next action instead of returning an empty answer.
 
 For a local production-style run:
 
@@ -148,7 +162,7 @@ All routes are implemented in `src/app/api`. They accept and return JSON unless 
 |---|---|---|---|
 | `GET` | `/api/models` | None | Returns the static and dynamically discovered model catalog with counts. |
 | `GET` | `/api/text` | None | Returns available text-model metadata. |
-| `POST` | `/api/text` | `messages`, optional `model`, `temperature`, `max_tokens`, `customInstructions`, `nickname` | Generates a text response or returns an image/video routing intent. |
+| `POST` | `/api/text` | `messages` with string or multimodal content parts; optional `model`, `temperature`, `max_tokens`, `customInstructions`, `nickname`, `memory` | Generates a text response, analyzes compatible uploads, or returns an image/video routing intent. |
 | `POST` | `/api/search` | `query` | Returns DuckDuckGo-backed search results and a summary. |
 | `POST` | `/api/think` | `query` | Produces structured thinking analysis through configured providers. |
 | `POST` | `/api/cot` | `query`, optional `context` | Generates chain-of-thought-style analysis for the application UI. |
@@ -181,6 +195,28 @@ curl -X POST ***REMOVED***/api/search \
   -H 'Content-Type: application/json' \
   -d '{"query":"Next.js App Router documentation"}'
 ```
+
+### Example: upload-aware text request
+
+The `messages` array can contain OpenAI-style image parts or Vanta document parts. `vanta-best` routes uploads to a configured Gemini multimodal model; a selected model without multimodal capability returns a text explanation instead of an empty result.
+
+```bash
+curl -X POST http://localhost:3000/api/text \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "messages": [{
+      "role": "user",
+      "content": [
+        {"type":"text","text":"What is the main subject of this image?"},
+        {"type":"image_url","image_url":{"url":"data:image/png;base64,<BASE64_DATA>"}}
+      ]
+    }],
+    "model": "vanta-best",
+    "memory": "User profile: The user prefers concise answers."
+  }'
+```
+
+For a PDF or office document, use a `document` content part with `filename`, `mimeType`, and base64 `data`. Text documents are converted to a bounded text part in the browser before the request. If the file cannot be read or no compatible provider is configured, the API returns `success: false` together with a user-readable `content` and `error`.
 
 ### Example: image generation
 
@@ -225,7 +261,10 @@ vanta/
 - ✅ Text, search, thinking, file-analysis, image, and video API routes.
 - ✅ Optional Supabase authentication and persistence helpers.
 - ✅ Browser voice page using the Google Gemini Live SDK.
-- ✅ Local settings, chat history, model state, and image-gallery stores.
+- ✅ Local settings, chat history, model state, image-gallery, and bounded persistent-memory stores.
+- ✅ Explicit memory capture for user facts, with per-memory removal and clear-all controls in Settings.
+- ✅ Image, PDF, Word, Excel, PowerPoint, TXT, Markdown, CSV, JSON, XML, and HTML upload handling.
+- ✅ Capability-aware multimodal routing with readable text errors when a selected model cannot analyze an upload.
 - ✅ Automated lint, TypeScript, and production-build validation in GitHub Actions.
 
 ### Known limitations
@@ -233,6 +272,7 @@ vanta/
 - The repository does not currently include an automated unit or integration test suite.
 - The available provider model list depends on which credentials are configured and whether external provider requests succeed.
 - The voice experience requires a browser-accessible Gemini Live key and microphone permission.
+- PDF attachments currently require a configured Google AI server key and a Gemini multimodal model; text-only or non-Google selections return an explanatory text error.
 - The repository contains no Docker, Kubernetes, or platform-specific deployment manifest.
 - The file-analysis route provides lightweight classification and preview behavior; it is not a full document parser.
 
