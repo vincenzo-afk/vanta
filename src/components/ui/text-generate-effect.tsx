@@ -15,21 +15,21 @@ export const TextGenerateEffect = ({
     duration?: number;
 }) => {
     const [scope, animate] = useAnimate();
-    let wordsArray = words.split(" ");
+    const wordsArray = words.split(" ");
 
     useEffect(() => {
         animate(
             "span",
             {
                 opacity: 1,
-                filter: "none",
+                filter: filter ? ["blur(10px)", "none"] : "none",
             },
             {
                 duration: duration,
                 delay: stagger(0.005), // Ultra fast - almost instant
             }
         );
-    }, [scope.current, animate, duration, filter]);
+    }, [animate, duration, filter]);
 
     const renderWords = () => {
         return (

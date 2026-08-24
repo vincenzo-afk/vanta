@@ -138,8 +138,10 @@ export function useVoiceAssistant(
             const SpeechRecognition =
                 window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRecognition) {
-                setIsSupported(false);
-                setError("Speech recognition is not supported in this browser");
+                window.setTimeout(() => {
+                    setIsSupported(false);
+                    setError("Speech recognition is not supported in this browser");
+                }, 0);
             }
         }
     }, []);
@@ -370,10 +372,10 @@ export function useVoiceAssistant(
                     }
                 }
 
-                // Default to first English voice if not set
-                if (!selectedVoice && availableVoices.length > 0) {
+                // Default to the first English voice if one has not been selected.
+                if (availableVoices.length > 0) {
                     const defaultVoice = availableVoices.find(v => v.lang.startsWith('en')) || availableVoices[0];
-                    setSelectedVoice(defaultVoice);
+                    setSelectedVoice(current => current ?? defaultVoice);
                 }
             };
 

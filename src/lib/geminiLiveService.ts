@@ -1,5 +1,16 @@
-import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
+import { GoogleGenAI, LiveServerMessage, Modality, type LiveSendRealtimeInputParameters } from "@google/genai";
 import { createPcmBlob, decodeAudioData, base64ToArrayBuffer } from "./audioUtils";
+
+interface GeminiLiveSession {
+    close: () => void;
+    sendRealtimeInput: (input: LiveSendRealtimeInputParameters) => void;
+}
+
+declare global {
+    interface Window {
+        webkitAudioContext?: typeof AudioContext;
+    }
+}
 
 // Audio Configuration
 const INPUT_SAMPLE_RATE = 16000;
@@ -63,7 +74,7 @@ export class GeminiLiveService {
     public onError: ((error: string) => void) | null = null;
 
     private ai: GoogleGenAI | null = null;
-    private session: any = null;
+    private session: GeminiLiveSession | null = null;
     private inputAudioContext: AudioContext | null = null;
     private outputAudioContext: AudioContext | null = null;
     private inputSource: MediaStreamAudioSourceNode | null = null;
@@ -117,7 +128,7 @@ export class GeminiLiveService {
             });
             console.log('[VantaVoice] Microphone access granted');
 
-            this.inputAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)({
+            this.inputAudioContext = new (window.AudioContext || window.webkitAudioContext)({
                 sampleRate: INPUT_SAMPLE_RATE
             });
 
@@ -136,7 +147,7 @@ export class GeminiLiveService {
             this.processor.connect(this.inputAudioContext.destination);
 
             // 4. Setup Audio Output
-            this.outputAudioContext = new (window.AudioContext || (window as any).webkitAudioContext)({
+            this.outputAudioContext = new (window.AudioContext || window.webkitAudioContext)({
                 sampleRate: OUTPUT_SAMPLE_RATE
             });
             this.outputNode = this.outputAudioContext.createGain();
@@ -157,14 +168,14 @@ export class GeminiLiveService {
                     onmessage: (message: LiveServerMessage) => {
                         this.handleMessage(message);
                     },
-                    onerror: (e: any) => {
+                    onerror: (e) => {
                         console.error("[VantaVoice] Session error", e);
-                        this.onError?.(e?.message || 'Connection error');
+                        this.onError?.(e instanceof Error ? e.message : 'Connection error');
                         this.updateState(ConnectionState.ERROR);
                         this.disconnect();
                     },
-                    onclose: (e: any) => {
-                        console.log("[VantaVoice] Session closed", e);
+                    onclose: () => {
+                        console.log("[VantaVoice] Session closed");
                         this.updateState(ConnectionState.DISCONNECTED);
                         this.disconnect();
                     }
@@ -222,9 +233,9 @@ export class GeminiLiveService {
                 }
             };
 
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error("[VantaVoice] Connection failed:", error);
-            this.onError?.(error?.message || 'Connection failed');
+            this.onError?.(error instanceof Error ? error.message : 'Connection failed');
             this.updateState(ConnectionState.ERROR);
             this.disconnect();
         }
@@ -270,7 +281,7 @@ export class GeminiLiveService {
             try {
                 source.stop();
                 source.disconnect();
-            } catch (e) {
+            } catch {
                 // Ignore errors if source already stopped
             }
         });

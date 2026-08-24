@@ -38,8 +38,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         if (!supabase || !isSupabaseConfigured) {
-            setLoading(false);
-            return;
+            const timer = window.setTimeout(() => setLoading(false), 0);
+            return () => window.clearTimeout(timer);
         }
 
         // Get initial session

@@ -255,7 +255,6 @@ export function HoverPreview() {
     const updatePosition = useCallback((e: React.MouseEvent | MouseEvent) => {
         const cardWidth = 300
         const cardHeight = 250 // Approximate card height
-        const offsetX = 15
         const offsetY = 20 // Gap between cursor and card bottom
 
         // Position card so its bottom-left is above the cursor

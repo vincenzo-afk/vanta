@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useState } from "react"
-import { CreditCard, Gift } from "lucide-react"
+import { CreditCard } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {

@@ -4,15 +4,15 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button"
 import { motion, useMotionValue, useTransform } from "framer-motion";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export const AnimatedThemeToggle = ({ className }: { className?: string }) => {
     const { setTheme, resolvedTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+    const mounted = useSyncExternalStore(
+        () => () => undefined,
+        () => true,
+        () => false,
+    );
 
     if (!mounted) {
         return (

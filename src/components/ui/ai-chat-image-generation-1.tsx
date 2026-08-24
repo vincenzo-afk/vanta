@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
 
 export interface ImageGenerationProps {

@@ -121,7 +121,8 @@ export const useThinkingStore = create<ThinkingState>()(
                 if (!rateLimit) return true;
                 if (Date.now() > rateLimit.until) {
                     // Rate limit expired, remove it
-                    const { [modelId]: _, ...rest } = state.rateLimitedModels;
+                    const rest = { ...state.rateLimitedModels };
+                    delete rest[modelId];
                     set({ rateLimitedModels: rest });
                     return true;
                 }

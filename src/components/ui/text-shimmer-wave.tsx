@@ -1,11 +1,9 @@
 'use client';
-import { type JSX } from 'react';
-import { motion, Transition } from 'framer-motion';
+import { motion, type Transition } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 type TextShimmerWaveProps = {
     children: string;
-    as?: React.ElementType;
     className?: string;
     duration?: number;
     zDistance?: number;
@@ -19,7 +17,6 @@ type TextShimmerWaveProps = {
 
 export function TextShimmerWave({
     children,
-    as: Component = 'p',
     className,
     duration = 1,
     zDistance = 10,
@@ -30,10 +27,8 @@ export function TextShimmerWave({
     rotateYDistance = 10,
     transition,
 }: TextShimmerWaveProps) {
-    const MotionComponent = motion(Component as keyof JSX.IntrinsicElements);
-
     return (
-        <MotionComponent
+        <motion.p
             className={cn(
                 'relative inline-block [perspective:500px]',
                 '[--base-color:#a1a1aa] [--base-gradient-color:#000]',
@@ -47,10 +42,8 @@ export function TextShimmerWave({
 
                 return (
                     <motion.span
-                        key={i}
-                        className={cn(
-                            'inline-block whitespace-pre [transform-style:preserve-3d]'
-                        )}
+                        key={`${char}-${i}`}
+                        className={cn('inline-block whitespace-pre [transform-style:preserve-3d]')}
                         initial={{
                             translateZ: 0,
                             scale: 1,
@@ -63,14 +56,10 @@ export function TextShimmerWave({
                             translateY: [0, yDistance, 0],
                             scale: [1, scaleDistance, 1],
                             rotateY: [0, rotateYDistance, 0],
-                            color: [
-                                'var(--base-color)',
-                                'var(--base-gradient-color)',
-                                'var(--base-color)',
-                            ],
+                            color: ['var(--base-color)', 'var(--base-gradient-color)', 'var(--base-color)'],
                         }}
                         transition={{
-                            duration: duration,
+                            duration,
                             repeat: Infinity,
                             repeatDelay: (children.length * 0.05) / spread,
                             delay,
@@ -82,7 +71,7 @@ export function TextShimmerWave({
                     </motion.span>
                 );
             })}
-        </MotionComponent>
+        </motion.p>
     );
 }
 

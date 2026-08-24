@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Sidebar, SidebarBody, SidebarLink, useSidebar } from "@/components/ui/sidebar";
-import { LayoutDashboard, UserCog, Settings, LogOut, Sparkles, Copy, RotateCcw, History, Mic } from "lucide-react";
+import { Copy, RotateCcw } from "lucide-react";
 import { ModelSelector } from "@/components/ui/model-selector";
-import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { PromptInputBox } from "@/components/ui/ai-prompt-box";
@@ -18,7 +16,7 @@ import { CodeBlock } from "@/components/ui/code-block";
 import { SettingsPanel } from "@/components/ui/settings-panel";
 import { ThinkingPanel } from "@/components/ui/thinking-panel";
 import { useThinkingStore } from "@/lib/useThinkingStore";
-import { useChatHistoryStore, ChatMessage } from "@/lib/useChatHistoryStore";
+import { useChatHistoryStore } from "@/lib/useChatHistoryStore";
 import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
@@ -30,7 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ShareButton } from "@/components/ui/share-button";
-import { ThoughtBubble, parseThinkingAndAnswer } from "@/components/ui/thought-bubble";
+import { ThoughtBubble } from "@/components/ui/thought-bubble";
 import { FullPageChat } from "@/components/ui/fullpage-chat";
 
 
@@ -42,7 +40,7 @@ interface Message {
   isImageGeneration?: boolean;
   isVideoGeneration?: boolean;
   isTableGeneration?: boolean;
-  tableData?: any[];
+  tableData?: Array<Record<string, unknown>>;
   generatedUrl?: string;
   isGenerating?: boolean;
   usedModel?: string;
@@ -99,7 +97,7 @@ const getTimeBasedGreeting = (userName?: string | null) => {
 
 export default function Home() {
   // User state - simulate for now (will integrate with Supabase auth)
-  const [userName, setUserName] = useState<string | null>(null);
+  const [, setUserName] = useState<string | null>(null);
   const [greeting, setGreeting] = useState("HAPPY DAY");
   const [subGreeting, setSubGreeting] = useState("Good Day!");
 
@@ -114,41 +112,9 @@ export default function Home() {
     setSubGreeting(getTimeBasedGreeting(storedName));
   }, []);
 
-  const links = [
-    {
-      label: "Chat",
-      href: "#",
-      icon: (
-        <Sparkles className="text-neutral-700 dark:text-neutral-200 h-5 w-5 flex-shrink-0" />
-      ),
-    },
-    {
-      label: "Dashboard",
-      href: "#",
-      icon: (
-        <LayoutDashboard className="text-neutral-700 dark:text-neutral-200 h-5 w-5 flex-shrink-0" />
-      ),
-    },
-    {
-      label: "Profile",
-      href: "#",
-      icon: (
-        <UserCog className="text-neutral-700 dark:text-neutral-200 h-5 w-5 flex-shrink-0" />
-      ),
-    },
-    {
-      label: "History",
-      href: "#",
-      icon: (
-        <History className="text-neutral-700 dark:text-neutral-200 h-5 w-5 flex-shrink-0" />
-      ),
-    },
-  ];
-
-  const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [useFullPageChat, setUseFullPageChat] = useState(true); // Full page snap scroll mode
   const [showSettings, setShowSettings] = useState(false);
+  const useFullPageChat = true;
 
   // Use zustand store for models and think mode
   const {
@@ -156,7 +122,6 @@ export default function Home() {
     thinkMode,
     setIsThinking,
     setCurrentThinking,
-    addToHistory,
     markModelRateLimited
   } = useThinkingStore();
 
@@ -207,7 +172,7 @@ export default function Home() {
   }, [currentSessionId]); // Only depend on currentSessionId, not sessions
 
   const handleNewChat = useCallback(() => {
-    const newId = createNewSession();
+    createNewSession();
     setMessages([]);
   }, [createNewSession]);
 
@@ -226,7 +191,7 @@ export default function Home() {
     const hasThink = message.startsWith('[Think]') || message.startsWith('[Search+Think]') || message.startsWith('[Think+Search]');
 
     // Clean the message by removing mode prefix
-    let cleanMessage = message
+    const cleanMessage = message
       .replace(/^\[Search\+Think\]\s*/i, '')
       .replace(/^\[Think\+Search\]\s*/i, '')
       .replace(/^\[Search\]\s*/i, '')
@@ -804,8 +769,8 @@ export default function Home() {
                                     <TableBody>
                                       {msg.tableData.map((row, i) => (
                                         <TableRow key={i} className="border-white/10 hover:bg-white/5">
-                                          {Object.values(row).map((val: any, j) => (
-                                            <TableCell key={j} className="text-gray-200">{val}</TableCell>
+                                          {Object.values(row).map((val, j) => (
+                                            <TableCell key={j} className="text-gray-200">{typeof val === "object" && val !== null ? JSON.stringify(val) : String(val)}</TableCell>
                                           ))}
                                         </TableRow>
                                       ))}
@@ -910,72 +875,3 @@ export default function Home() {
     </div>
   );
 }
-
-const SidebarLogo = () => {
-  const { open, isPinned } = useSidebar();
-  const isExpanded = open || isPinned;
-
-  return (
-    <Link
-      href="#"
-      className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-white/5 transition-colors"
-    >
-      <div className="h-9 w-9 relative flex-shrink-0 rounded-full overflow-hidden ring-2 ring-purple-500/30">
-        <Image src="/logo.jpg" alt="Vanta Logo" fill className="object-cover" />
-      </div>
-      <AnimatePresence mode="wait">
-        {isExpanded && (
-          <motion.div
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: "auto" }}
-            exit={{ opacity: 0, width: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <span className="font-bold text-white text-lg whitespace-nowrap">
-              Vanta
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </Link>
-  );
-};
-
-const SettingsButton = ({ onOpenSettings }: { onOpenSettings: () => void }) => {
-  const { open, animate, isPinned } = useSidebar();
-  const isExpanded = open || isPinned;
-
-  return (
-    <button
-      onClick={onOpenSettings}
-      className={cn(
-        "flex items-center gap-3 px-3 py-2.5 rounded-lg",
-        "text-neutral-400 hover:text-white",
-        "hover:bg-white/5 active:bg-white/10",
-        "transition-all duration-200 ease-out",
-        "group/sidebar"
-      )}
-    >
-      <div className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
-        <Settings className="h-5 w-5" />
-      </div>
-      <AnimatePresence mode="wait">
-        {(animate ? isExpanded : true) && (
-          <motion.span
-            initial={{ opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: "auto" }}
-            exit={{ opacity: 0, width: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className={cn(
-              "text-sm font-medium whitespace-nowrap overflow-hidden",
-              "group-hover/sidebar:translate-x-0.5 transition-transform duration-150"
-            )}
-          >
-            Settings
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </button>
-  );
-};

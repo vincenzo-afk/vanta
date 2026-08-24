@@ -4,12 +4,12 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     Search, MessageSquare, Mic, Sparkles, FolderKanban, History,
-    Settings, ChevronDown, ChevronUp, Plus, ChevronLeft, ChevronRight,
+    Settings, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
     X, Menu, Trash2, ImageIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useChatHistoryStore, groupSessionsByDate, ChatSession } from "@/lib/useChatHistoryStore";
-import { useImageGalleryStore, GeneratedImage } from "@/lib/useImageGalleryStore";
+import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
 import Link from "next/link";
 import Image from "next/image";
 

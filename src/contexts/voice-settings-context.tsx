@@ -58,16 +58,24 @@ export function VoiceSettingsProvider({ children }: { children: React.ReactNode 
 
     // Load settings from localStorage on mount
     useEffect(() => {
-        try {
-            const stored = localStorage.getItem(STORAGE_KEY);
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                setSettings({ ...defaultSettings, ...parsed });
+        const timer = window.setTimeout(() => {
+            let nextSettings = defaultSettings;
+            try {
+                const stored = window.localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    const parsed: unknown = JSON.parse(stored);
+                    if (typeof parsed === "object" && parsed !== null) {
+                        nextSettings = { ...defaultSettings, ...parsed as Partial<VoiceSettings> };
+                    }
+                }
+            } catch (error) {
+                console.error("Failed to load voice settings:", error);
             }
-        } catch (e) {
-            console.error("Failed to load voice settings:", e);
-        }
-        setIsHydrated(true);
+            setSettings(nextSettings);
+            setIsHydrated(true);
+        }, 0);
+
+        return () => window.clearTimeout(timer);
     }, []);
 
     // Save settings to localStorage whenever they change

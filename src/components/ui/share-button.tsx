@@ -73,7 +73,7 @@ export function ShareButton({ shareUrl, shareText = "Check out Vanta AI!", class
                     text: shareText,
                     url: url,
                 })
-            } catch (err) {
+            } catch {
                 // User cancelled or error - fallback to modal
                 setIsOpen(true)
             }

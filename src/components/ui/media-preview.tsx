@@ -69,8 +69,8 @@ export function MediaPreview({ src, type, prompt, timestamp, onClose, isOpen }: 
                     text: prompt || `Check out this AI-generated ${type}!`,
                     url: src,
                 });
-            } catch (error) {
-                // User cancelled or error
+            } catch {
+                // User cancelled or sharing failed.
             }
         } else {
             handleCopyLink();
@@ -274,7 +274,7 @@ interface GeneratedMediaCardProps {
 export function GeneratedMediaCard({ src, type, prompt, isGenerating, className }: GeneratedMediaCardProps) {
     const [showPreview, setShowPreview] = React.useState(false);
     const [copied, setCopied] = React.useState(false);
-    const timestamp = React.useRef(new Date());
+    const [timestamp] = React.useState(() => new Date());
 
     const handleQuickDownload = async (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -289,7 +289,7 @@ export function GeneratedMediaCard({ src, type, prompt, isGenerating, className 
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
-        } catch (error) {
+        } catch {
             window.open(src, "_blank");
         }
     };
@@ -442,7 +442,7 @@ export function GeneratedMediaCard({ src, type, prompt, isGenerating, className 
                 src={src}
                 type={type}
                 prompt={prompt}
-                timestamp={timestamp.current}
+                timestamp={timestamp}
                 isOpen={showPreview}
                 onClose={() => setShowPreview(false)}
             />

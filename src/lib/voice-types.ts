@@ -20,7 +20,7 @@ export interface VoiceMessage {
 export interface ToolCall {
     id: string;
     name: string;
-    args: Record<string, any>;
+    args: Record<string, unknown>;
 }
 
 export interface WeatherData {

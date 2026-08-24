@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
         const intent = detectIntent(lastUserMessage?.content || "");
 
         // Prepare messages with custom instructions if provided
-        let enrichedMessages = [...messages];
+        const enrichedMessages = [...messages];
 
         // If custom instructions or nickname exist, add them to system message
         if (customInstructions || nickname) {
@@ -78,8 +78,10 @@ export async function POST(request: NextRequest) {
                 if (systemIndex >= 0) {
                     enrichedMessages[systemIndex] = {
                         ...enrichedMessages[systemIndex],
-                        content: enrichedMessages[systemIndex].content + "\n\n" + systemNote
+                        content: `${enrichedMessages[systemIndex].content}\n\n${systemNote}`,
                     };
+                } else {
+                    enrichedMessages.unshift({ role: "system", content: systemNote });
                 }
             }
         }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mic, MicOff, Square, Volume2 } from "lucide-react";
 import { useVoiceAssistant, VoiceState } from "@/hooks/use-voice-assistant";
@@ -21,8 +21,6 @@ export function AnimatedMicButton({
     size = "md",
     showVisualizer = true,
 }: AnimatedMicButtonProps) {
-    const [pulseIntensity, setPulseIntensity] = useState(0);
-
     const {
         state,
         volume,
@@ -31,18 +29,13 @@ export function AnimatedMicButton({
         isSupported,
         startListening,
         stopListening,
-        speak,
         stopSpeaking,
-        setIdle,
     } = useVoiceAssistant({
         onTranscript: (text) => {
             onTranscript?.(text);
         },
         onStateChange: (newState) => {
             onStateChange?.(newState);
-        },
-        onVolumeChange: (vol) => {
-            setPulseIntensity(vol);
         },
         silenceTimeout: 2000,
         autoStopOnSilence: true,
@@ -267,7 +260,7 @@ export function AnimatedMicButton({
                         <motion.div
                             key={i}
                             animate={{
-                                height: Math.max(4, (volume * 20) * (0.5 + Math.random() * 0.5)),
+                                height: Math.max(4, (volume * 20) * (0.5 + (i % 4) / 8)),
                             }}
                             transition={{ duration: 0.1 }}
                             className="w-1 rounded-full bg-gradient-to-t from-red-500 to-pink-400"

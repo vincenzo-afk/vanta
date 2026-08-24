@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { API_KEYS } from "@/lib/ai-config";
 
+interface ThinkingAnalysis {
+    core_thought: string;
+    assumptions: string[];
+    intentions: string[];
+    knowledge_gaps: string[];
+    emotional_state: string;
+    confidence: number;
+}
+
 // Think inference prompt
 const THINK_INFERENCE_PROMPT = (userQuery: string) => `Analyze this user query: "${userQuery}"
 
@@ -24,7 +33,7 @@ export async function POST(request: NextRequest) {
         const body = await request.json();
         const { query } = body;
 
-        if (!query || query.trim().length === 0) {
+        if (typeof query !== "string" || query.trim().length === 0) {
             return NextResponse.json(
                 { error: "Query is required" },
                 { status: 400 }
@@ -33,10 +42,10 @@ export async function POST(request: NextRequest) {
 
         // Try multiple providers in order of preference
         const providers = [
-            { name: "Google AI", fn: () => callGoogleAI(query) },
-            { name: "OpenRouter", fn: () => callOpenRouter(query) },
-            { name: "Grok", fn: () => callGrok(query) },
-        ];
+            API_KEYS.GOOGLE_AI ? { name: "Google AI", fn: () => callGoogleAI(query) } : null,
+            API_KEYS.OPENROUTER ? { name: "OpenRouter", fn: () => callOpenRouter(query) } : null,
+            API_KEYS.GROK ? { name: "Grok", fn: () => callGrok(query) } : null,
+        ].filter((provider): provider is { name: string; fn: () => Promise<{ success: boolean; thinking?: ThinkingAnalysis; error?: string }> } => provider !== null);
 
         let lastError = "";
 
@@ -75,7 +84,7 @@ export async function POST(request: NextRequest) {
 }
 
 // Call Google AI (Gemini) for thinking
-async function callGoogleAI(query: string): Promise<{ success: boolean; thinking?: any; error?: string }> {
+async function callGoogleAI(query: string): Promise<{ success: boolean; thinking?: ThinkingAnalysis; error?: string }> {
     try {
         const response = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEYS.GOOGLE_AI}`,
@@ -117,7 +126,7 @@ async function callGoogleAI(query: string): Promise<{ success: boolean; thinking
 }
 
 // Call OpenRouter for thinking
-async function callOpenRouter(query: string): Promise<{ success: boolean; thinking?: any; error?: string }> {
+async function callOpenRouter(query: string): Promise<{ success: boolean; thinking?: ThinkingAnalysis; error?: string }> {
     try {
         const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST",
@@ -155,7 +164,7 @@ async function callOpenRouter(query: string): Promise<{ success: boolean; thinki
 }
 
 // Call Grok for thinking
-async function callGrok(query: string): Promise<{ success: boolean; thinking?: any; error?: string }> {
+async function callGrok(query: string): Promise<{ success: boolean; thinking?: ThinkingAnalysis; error?: string }> {
     try {
         const response = await fetch("https://api.x.ai/v1/chat/completions", {
             method: "POST",
@@ -193,38 +202,32 @@ async function callGrok(query: string): Promise<{ success: boolean; thinking?: a
 }
 
 // Parse thinking JSON from response text
-function parseThinkingJSON(text: string): any | null {
+function isThinkingAnalysis(value: unknown): value is ThinkingAnalysis {
+    if (typeof value !== "object" || value === null) return false;
+    const record = value as Record<string, unknown>;
+    return typeof record.core_thought === "string" &&
+        Array.isArray(record.assumptions) && record.assumptions.every(item => typeof item === "string") &&
+        Array.isArray(record.intentions) && record.intentions.every(item => typeof item === "string") &&
+        Array.isArray(record.knowledge_gaps) && record.knowledge_gaps.every(item => typeof item === "string") &&
+        typeof record.emotional_state === "string" &&
+        typeof record.confidence === "number";
+}
+
+function parseThinkingJSON(text: string): ThinkingAnalysis {
+    const fallback: ThinkingAnalysis = {
+        core_thought: "Unable to fully analyze - processing with limited context",
+        assumptions: ["User is seeking information or assistance"],
+        intentions: ["Get a helpful response"],
+        knowledge_gaps: ["Context unclear"],
+        emotional_state: "Neutral - information seeking",
+        confidence: 0.5,
+    };
+
     try {
-        // Try to find JSON in the response
         const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-
-            // Validate required fields
-            if (
-                typeof parsed.core_thought === 'string' &&
-                Array.isArray(parsed.assumptions) &&
-                Array.isArray(parsed.intentions) &&
-                Array.isArray(parsed.knowledge_gaps) &&
-                typeof parsed.emotional_state === 'string' &&
-                typeof parsed.confidence === 'number'
-            ) {
-                return parsed;
-            }
-        }
-
-        // Try parsing the entire text as JSON
-        const parsed = JSON.parse(text);
-        return parsed;
+        const parsed: unknown = JSON.parse(jsonMatch?.[0] ?? text);
+        return isThinkingAnalysis(parsed) ? parsed : fallback;
     } catch {
-        // Create a fallback response
-        return {
-            core_thought: "Unable to fully analyze - processing with limited context",
-            assumptions: ["User is seeking information or assistance"],
-            intentions: ["Get a helpful response"],
-            knowledge_gaps: ["Context unclear"],
-            emotional_state: "Neutral - information seeking",
-            confidence: 0.5,
-        };
+        return fallback;
     }
 }

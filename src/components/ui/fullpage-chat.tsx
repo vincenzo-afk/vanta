@@ -2,7 +2,7 @@
 
 import React, { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Copy, RotateCcw, Brain, Search, Sparkles, Check } from "lucide-react";
+import { Copy, RotateCcw, Brain, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { CodeBlock } from "./code-block";

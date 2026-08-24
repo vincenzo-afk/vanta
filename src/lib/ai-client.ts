@@ -9,6 +9,21 @@ import {
     AIModel
 } from "./ai-config";
 
+interface OpenRouterModelRecord {
+    id: string;
+    name?: string;
+    context_length?: number;
+    description?: string;
+    pricing?: { prompt?: string; completion?: string };
+}
+
+interface GoogleModelRecord {
+    name: string;
+    displayName?: string;
+    description?: string;
+    supportedGenerationMethods?: string[];
+}
+
 export interface ChatMessage {
     role: "system" | "user" | "assistant";
     content: string;
@@ -133,12 +148,6 @@ export function selectBestModel(intent: string): AIModel {
 
     // Fallback to first text model that is NOT vanta-best
     return PREDEFINED_MODELS.find(m => m.type === "text" && m.id !== "vanta-best") || PREDEFINED_MODELS[1];
-}
-
-// Get provider for a model
-function getProviderForModel(modelId: string): string {
-    const model = getModel(modelId);
-    return model?.provider || "openrouter";
 }
 
 // Call OpenRouter API
@@ -601,11 +610,11 @@ export async function fetchAllModels(): Promise<AIModel[]> {
         });
 
         if (response.ok) {
-            const data = await response.json();
+            const data = (await response.json()) as { data?: OpenRouterModelRecord[] };
             const freeModels = data.data
-                ?.filter((m: any) => m.pricing?.prompt === "0" && m.pricing?.completion === "0")
+                ?.filter((m: OpenRouterModelRecord) => m.pricing?.prompt === "0" && m.pricing?.completion === "0")
                 .slice(0, 10)
-                .map((m: any) => ({
+                .map((m: OpenRouterModelRecord) => ({
                     id: m.id,
                     name: m.name || m.id.split("/")[1],
                     provider: "openrouter",
@@ -635,11 +644,11 @@ export async function fetchAllModels(): Promise<AIModel[]> {
         );
 
         if (response.ok) {
-            const data = await response.json();
+            const data = (await response.json()) as { models?: GoogleModelRecord[] };
             const googleModels = data.models
-                ?.filter((m: any) => m.supportedGenerationMethods?.includes("generateContent"))
+                ?.filter((m: GoogleModelRecord) => m.supportedGenerationMethods?.includes("generateContent"))
                 .slice(0, 5)
-                .map((m: any) => ({
+                .map((m: GoogleModelRecord) => ({
                     id: m.name.replace("models/", ""),
                     name: m.displayName || m.name.replace("models/", ""),
                     provider: "google",

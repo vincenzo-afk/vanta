@@ -3,9 +3,9 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-    X, Settings, Moon, Sun, Globe, Bell, Shield, Palette, Mic,
+    X, Settings, Bell, Shield,
     UserCog, Database, Lock, User, ChevronDown, ChevronUp, Play,
-    LayoutGrid, Zap, Brain, MessageSquare, Check
+    LayoutGrid, Brain, Check
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
@@ -173,7 +173,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                                                         onChange={(v) => updateSettings({ spokenLanguage: v })}
                                                     />
                                                     <p className="text-sm text-white/40">
-                                                        For best results, select the language you mainly speak. If it's not listed, it may still be supported via auto-detection.
+                                                        For best results, select the language you mainly speak. If it&apos;s not listed, it may still be supported via auto-detection.
                                                     </p>
                                                 </div>
                                                 <div className="h-px bg-white/5" />
@@ -242,7 +242,7 @@ export function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                                                         onChange={(v) => updateSettings({ baseStyle: v })}
                                                     />
                                                     <p className="text-sm text-white/40">
-                                                        Set the style and tone of how Vanta responds to you. This doesn't impact Vanta's capabilities.
+                                                        Set the style and tone of how Vanta responds to you. This doesn&apos;t impact Vanta&apos;s capabilities.
                                                     </p>
                                                 </div>
                                                 <div className="h-px bg-white/5" />

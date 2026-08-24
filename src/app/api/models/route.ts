@@ -1,5 +1,22 @@
 import { NextResponse } from "next/server";
-import { PREDEFINED_MODELS, PROVIDERS, API_KEYS, AIModel } from "@/lib/ai-config";
+import { API_KEYS, AIModel } from "@/lib/ai-config";
+
+interface ProviderModelRecord {
+    id: string;
+    name?: string;
+    object?: string;
+    description?: string;
+    context_length?: number;
+    inputTokenLimit?: number;
+    displayName?: string;
+    supportedGenerationMethods?: string[];
+    pricing?: { prompt?: string; completion?: string };
+}
+
+interface ProviderModelResponse {
+    data?: ProviderModelRecord[];
+    models?: ProviderModelRecord[];
+}
 
 // Helper to fetch with timeout
 async function fetchWithTimeout(url: string, options: RequestInit, timeout = 5000) {
@@ -31,11 +48,11 @@ async function fetchOpenRouterModels(): Promise<AIModel[]> {
         });
 
         if (!response.ok) return [];
-        const data = await response.json();
+        const data = (await response.json()) as ProviderModelResponse;
 
-        return data.data.map((m: any) => ({
+        return (data.data ?? []).map((m: ProviderModelRecord) => ({
             id: m.id,
-            name: m.name,
+            name: m.name ?? m.id,
             provider: "openrouter",
             providerName: "OpenRouter",
             type: "text",
@@ -60,9 +77,9 @@ async function fetchDeepSeekModels(): Promise<AIModel[]> {
         });
 
         if (!response.ok) return [];
-        const data = await response.json();
+        const data = (await response.json()) as ProviderModelResponse;
 
-        return data.data.map((m: any) => ({
+        return (data.data ?? []).map((m: ProviderModelRecord) => ({
             id: m.id,
             name: m.id.includes("coder") ? "DeepSeek Coder" : "DeepSeek Chat",
             provider: "deepseek",
@@ -86,14 +103,14 @@ async function fetchGoogleModels(): Promise<AIModel[]> {
         });
 
         if (!response.ok) return [];
-        const data = await response.json();
+        const data = (await response.json()) as ProviderModelResponse;
 
         if (!data.models) return [];
 
         return data.models
-            .filter((m: any) => m.name.includes("gemini")) // Only want Gemini models
-            .map((m: any) => {
-                const id = m.name.replace("models/", "");
+            .filter((m: ProviderModelRecord) => m.name?.includes("gemini")) // Only want Gemini models
+            .map((m: ProviderModelRecord) => {
+                const id = (m.name ?? m.id).replace("models/", "");
                 return {
                     id: id,
                     name: m.displayName || id,
@@ -121,9 +138,9 @@ async function fetchGrokModels(): Promise<AIModel[]> {
         });
 
         if (!response.ok) return [];
-        const data = await response.json();
+        const data = (await response.json()) as ProviderModelResponse;
 
-        return data.data.map((m: any) => ({
+        return (data.data ?? []).map((m: ProviderModelRecord) => ({
             id: m.id,
             name: m.id.includes("grok-2") ? "Grok 2" : "Grok Beta",
             provider: "grok",

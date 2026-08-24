@@ -112,7 +112,7 @@ async function pollVideoStatus(
                 };
             }
             // IN_PROGRESS - continue polling
-        } catch (error) {
+        } catch {
             // Continue polling on network errors
         }
     }

@@ -55,7 +55,7 @@ const AuthForm = React.forwardRef<HTMLDivElement, AuthFormProps>(
                 localStorage.setItem('vanta_user_name', userName)
                 localStorage.setItem('vanta_user_email', email)
                 onSuccess?.()
-            } catch (err) {
+            } catch {
                 setError('Sign in failed. Please try again.')
             } finally {
                 setIsLoading(false)

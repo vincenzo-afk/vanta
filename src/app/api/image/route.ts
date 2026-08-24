@@ -99,7 +99,7 @@ async function generateWithHuggingFace(prompt: string): Promise<{ url: string; b
             url: `data:${mimeType};base64,${base64}`,
             base64: base64
         };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("HuggingFace Inference Error:", error);
 
         // Fallback to standard inference if fal-ai provider fails
@@ -119,14 +119,19 @@ async function generateWithHuggingFace(prompt: string): Promise<{ url: string; b
                 url: `data:${mimeType};base64,${base64}`,
                 base64: base64
             };
-        } catch (retryError: any) {
-            throw new Error(`Image generation failed: ${retryError.message || 'Unknown error'}`);
+        } catch (retryError: unknown) {
+            const message = retryError instanceof Error ? retryError.message : "Unknown error";
+            throw new Error(`Image generation failed: ${message}`);
         }
     }
 }
 
 // Generate image using Fal.ai directly
 async function generateWithFalAi(prompt: string, model: string, imageSize: string) {
+    if (!API_KEYS.FAL_AI) {
+        throw new Error("FAL_API_KEY is not configured");
+    }
+
     const response = await fetch(`https://fal.run/${model}`, {
         method: "POST",
         headers: {
@@ -166,7 +171,7 @@ export async function POST(request: NextRequest) {
         const body = await request.json();
         const { prompt, model, width, height, enhance = true } = body;
 
-        if (!prompt) {
+        if (typeof prompt !== "string" || prompt.trim().length === 0) {
             return NextResponse.json(
                 { error: "Prompt is required" },
                 { status: 400 }

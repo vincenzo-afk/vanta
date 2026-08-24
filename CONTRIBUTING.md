@@ -1,25 +1,45 @@
 # Contributing to Vanta
 
-Thank you for your interest in contributing to Vanta! We welcome contributions from everyone.
+Thank you for helping improve Vanta. Contributions should be focused, reproducible, and consistent with the existing Next.js and TypeScript structure.
 
-## How to Contribute
+## Development setup
 
-1. **Fork the Repository**: Create a personal copy of the project.
-2. **Clone the Repo**: `git clone https://github.com/vincenzo-afk/vanta.git`
-3. **Create a Branch**: `git checkout -b feat/your-feature-name`
-4. **Make Changes**: Implement your feature or fix.
-5. **Commit Changes**: Use descriptive commit messages.
-6. **Push and Open a PR**: Submit your changes for review.
+```bash
+git clone https://github.com/vincenzo-afk/vanta.git
+cd vanta
+npm ci
+cp .env.example .env.local
+npm run dev
+```
+
+Add only the provider credentials required for the feature you are testing. Never commit `.env.local`, API keys, tokens, or personal data.
+
+## Workflow
+
+Create a feature branch from `main`, make a focused change, and open a pull request. Use a branch name that describes the change, such as `feat/model-routing`, `fix/voice-settings`, or `docs/readme`.
+
+Before opening a pull request, run the repository checks:
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+The project does not currently contain an automated test suite, so include manual verification steps for behavior changes. Update the README or other documentation when commands, configuration, routes, or user-facing behavior change.
+
+## Pull requests
+
+Describe the motivation, implementation, testing performed, documentation impact, breaking changes, and security impact. Use the repository pull-request template and include screenshots or recordings when they clarify a UI change.
+
+## Code style
+
+Follow the existing TypeScript, React, Next.js App Router, and Tailwind CSS conventions. Prefer explicit types at API boundaries, validate untrusted request data, and keep provider credentials on the server whenever the integration allows it.
+
+## Commit messages
+
+Use concise, imperative commit messages. Conventional Commit prefixes such as `feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, and `security:` are recommended.
 
 ## Code of Conduct
 
-Please be respectful and professional in all interactions within the project.
-
-## Development Setup
-
-```bash
-pnpm install
-pnpm dev
-```
-
-Happy coding!
+Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Report unacceptable behavior privately to the maintainer.

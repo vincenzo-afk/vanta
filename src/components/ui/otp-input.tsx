@@ -46,11 +46,12 @@ const OTPError = () => (
 
 interface OTPInputBoxProps {
     index: number
+    length: number
     verifyOTP: () => void
     state: 'idle' | 'error' | 'success'
 }
 
-const OTPInputBox = ({ index, verifyOTP, state }: OTPInputBoxProps) => {
+const OTPInputBox = ({ index, length, verifyOTP, state }: OTPInputBoxProps) => {
     const animationControls = useAnimationControls()
 
     useEffect(() => {
@@ -84,7 +85,7 @@ const OTPInputBox = ({ index, verifyOTP, state }: OTPInputBoxProps) => {
             document.getElementById(`otp-input-${index - 1}`)?.focus()
         } else if (e.key === "ArrowLeft" && index > 0) {
             document.getElementById(`otp-input-${index - 1}`)?.focus()
-        } else if (e.key === "ArrowRight" && index < 5) {
+        } else if (e.key === "ArrowRight" && index < length - 1) {
             document.getElementById(`otp-input-${index + 1}`)?.focus()
         }
     }
@@ -92,7 +93,7 @@ const OTPInputBox = ({ index, verifyOTP, state }: OTPInputBoxProps) => {
     const onInput = (e: React.FormEvent<HTMLInputElement>) => {
         const target = e.target as HTMLInputElement
         if (target.value.match(/^[0-9]$/)) {
-            if (index < 5) {
+            if (index < length - 1) {
                 document.getElementById(`otp-input-${index + 1}`)?.focus()
             }
         } else {
@@ -103,18 +104,18 @@ const OTPInputBox = ({ index, verifyOTP, state }: OTPInputBoxProps) => {
 
     const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
         e.preventDefault()
-        const pastedData = e.clipboardData.getData("text").trim().slice(0, 6)
+        const pastedData = e.clipboardData.getData("text").trim().slice(0, length);
         const digits = pastedData.split("").filter((char) => /^[0-9]$/.test(char))
 
         digits.forEach((digit, i) => {
             const targetIndex = index + i
-            if (targetIndex < 6) {
+            if (targetIndex < length) {
                 const input = document.getElementById(`otp-input-${targetIndex}`) as HTMLInputElement
                 if (input) input.value = digit
             }
         })
 
-        const nextFocusIndex = Math.min(index + digits.length, 5)
+        const nextFocusIndex = Math.min(index + digits.length, length - 1)
         document.getElementById(`otp-input-${nextFocusIndex}`)?.focus()
         setTimeout(verifyOTP, 0)
     }
@@ -178,6 +179,17 @@ export function OTPVerification({ length = 6, onComplete, onVerify, email = "you
         return code
     }, [length])
 
+    const errorAnimation = useCallback(async () => {
+        setState("error")
+        await animationControls.start({
+            x: [0, 5, -5, 5, -5, 0],
+            transition: { duration: 0.3 },
+        })
+        setTimeout(() => {
+            if (getCode().length < length) setState("idle")
+        }, 500)
+    }, [animationControls, getCode, length])
+
     const verifyOTP = useCallback(async () => {
         const code = getCode()
         if (code.length < length) {
@@ -194,26 +206,15 @@ export function OTPVerification({ length = 6, onComplete, onVerify, email = "you
                 await errorAnimation()
             }
         } else {
-            // Demo mode - accept "123456" or any 6 digits
-            if (code === "123456") {
+            // Demo mode uses a deterministic six-digit sample code.
+            if (code === "123456" && length === 6) {
                 setState("success")
                 onComplete?.(code)
             } else {
                 await errorAnimation()
             }
         }
-    }, [getCode, length, onVerify, onComplete])
-
-    const errorAnimation = async () => {
-        setState("error")
-        await animationControls.start({
-            x: [0, 5, -5, 5, -5, 0],
-            transition: { duration: 0.3 },
-        })
-        setTimeout(() => {
-            if (getCode().length < length) setState("idle")
-        }, 500)
-    }
+    }, [errorAnimation, getCode, length, onVerify, onComplete])
 
     const handleResend = () => {
         console.log("Resending code...")
@@ -262,7 +263,7 @@ export function OTPVerification({ length = 6, onComplete, onVerify, email = "you
                         exit={{ opacity: 0 }}
                     >
                         <p className="text-center text-gray-400 text-sm mt-2 mb-6">
-                            We've sent a {length}-digit code to
+                            We&apos;ve sent a {length}-digit code to
                             <br />
                             <span className="font-medium text-gray-200">{email}</span>
                         </p>
@@ -274,6 +275,7 @@ export function OTPVerification({ length = 6, onComplete, onVerify, email = "you
                                     <OTPInputBox
                                         key={`input-${index}`}
                                         index={index}
+                                        length={length}
                                         verifyOTP={verifyOTP}
                                         state={state}
                                     />
@@ -284,7 +286,7 @@ export function OTPVerification({ length = 6, onComplete, onVerify, email = "you
 
                         {/* Resend */}
                         <div className="text-center text-sm">
-                            <span className="text-gray-400">Didn't receive the code? </span>
+                            <span className="text-gray-400">Didn&apos;t receive the code? </span>
                             {isResendDisabled ? (
                                 <span className="text-gray-500">Resend in {countdown}s</span>
                             ) : (

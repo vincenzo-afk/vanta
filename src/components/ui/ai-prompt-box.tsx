@@ -6,7 +6,6 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowUp, Paperclip, Square, X, Globe, Brain, Sparkles, Loader2, Mic } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useThinkingStore } from "@/lib/useThinkingStore";
-import { useVoiceAssistant, VoiceState } from "@/hooks/use-voice-assistant";
 import { useRouter } from "next/navigation";
 
 // Utility function for className merging
@@ -302,7 +301,7 @@ const PromptInputTextarea: React.FC<PromptInputTextareaProps & React.ComponentPr
     );
 };
 
-interface PromptInputActionsProps extends React.HTMLAttributes<HTMLDivElement> { }
+type PromptInputActionsProps = React.HTMLAttributes<HTMLDivElement>;
 const PromptInputActions: React.FC<PromptInputActionsProps> = ({ children, className, ...props }) => (
     <div className={cn("flex items-center gap-2", className)} {...props}>
         {children}
@@ -353,9 +352,6 @@ interface PromptInputBoxProps {
     isLoading?: boolean;
     placeholder?: string;
     className?: string;
-    selectedModel?: string;
-    onModelChange?: (model: string) => void;
-    models?: string[];
 }
 export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref: React.Ref<HTMLDivElement>) => {
     const {
@@ -363,9 +359,6 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
         isLoading = false,
         placeholder = "Type your message here...",
         className,
-        selectedModel = "",
-        onModelChange,
-        models = []
     } = props;
     const [input, setInput] = React.useState("");
     const [files, setFiles] = React.useState<File[]>([]);
@@ -375,8 +368,6 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
     const { thinkMode, toggleThinkMode, isThinking } = useThinkingStore();
     const uploadInputRef = React.useRef<HTMLInputElement>(null);
     const promptBoxRef = React.useRef<HTMLDivElement>(null);
-    const [isModelOpen, setIsModelOpen] = React.useState(false);
-    const [voicePulse, setVoicePulse] = React.useState(0);
 
     const router = useRouter();
 
@@ -394,10 +385,8 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
         // Removed: if (showSearch) setShowSearch(false); - Allow both to be active
     };
 
-    const isImageFile = (file: File) => file.type.startsWith("image/");
-
-    const processFile = (file: File) => {
-        if (!isImageFile(file)) {
+    const processFile = React.useCallback((file: File) => {
+        if (!file.type.startsWith("image/")) {
             console.log("Only image files are allowed");
             return;
         }
@@ -409,7 +398,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
         const reader = new FileReader();
         reader.onload = (e) => setFilePreviews({ [file.name]: e.target?.result as string });
         reader.readAsDataURL(file);
-    };
+    }, []);
 
     const handleDragOver = React.useCallback((e: React.DragEvent) => {
         e.preventDefault();
@@ -425,9 +414,9 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
         e.preventDefault();
         e.stopPropagation();
         const files = Array.from(e.dataTransfer.files);
-        const imageFiles = files.filter((file) => isImageFile(file));
+        const imageFiles = files.filter((file) => file.type.startsWith("image/"));
         if (imageFiles.length > 0) processFile(imageFiles[0]);
-    }, []);
+    }, [processFile]);
 
     const handleRemoveFile = (index: number) => {
         const fileToRemove = files[index];
@@ -450,7 +439,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
                 }
             }
         }
-    }, []);
+    }, [processFile]);
 
     React.useEffect(() => {
         document.addEventListener("paste", handlePaste);
@@ -460,7 +449,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
     const handleSubmit = () => {
         if (input.trim() || files.length > 0) {
             // Build prefix based on active modes
-            let modes: string[] = [];
+            const modes: string[] = [];
             if (showSearch) modes.push("Search");
             if (thinkMode) modes.push("Think");
 

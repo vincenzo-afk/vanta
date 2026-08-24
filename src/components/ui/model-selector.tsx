@@ -16,7 +16,7 @@ import {
     X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useThinkingStore, AIModel } from "@/lib/useThinkingStore";
+import { useThinkingStore } from "@/lib/useThinkingStore";
 
 interface ModelSelectorProps {
     className?: string;
@@ -57,11 +57,6 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
     const buttonRef = React.useRef<HTMLButtonElement>(null);
     const searchInputRef = React.useRef<HTMLInputElement>(null);
     const [dropdownPosition, setDropdownPosition] = React.useState({ top: 0, left: 0, width: 360 });
-
-    // Fetch models on mount
-    React.useEffect(() => {
-        fetchModels();
-    }, []);
 
     // Focus search input when dropdown opens
     React.useEffect(() => {
@@ -157,7 +152,7 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
         };
     }, [isOpen]);
 
-    const fetchModels = async () => {
+    const fetchModels = React.useCallback(async () => {
         setModelsLoading(true);
         setFetchError(null);
         try {
@@ -175,7 +170,12 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
         } finally {
             setModelsLoading(false);
         }
-    };
+    }, [setModels, setModelsLoading]);
+
+    // Fetch models on mount.
+    React.useEffect(() => {
+        fetchModels();
+    }, [fetchModels]);
 
     const selectedModelData = models.find(m => m.id === selectedModel) || {
         id: "vanta-best",
@@ -371,7 +371,7 @@ export function ModelSelector({ className, compact = false }: ModelSelectorProps
                             ) : filteredModels.length === 0 ? (
                                 <div className="p-4 text-center text-white/40 text-sm">
                                     {searchQuery ? (
-                                        <>No models matching "{searchQuery}"</>
+                                        <>No models matching &quot;{searchQuery}&quot;</>
                                     ) : (
                                         <>No {filter === 'all' ? '' : filter} models found</>
                                     )}

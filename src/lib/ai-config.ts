@@ -23,25 +23,26 @@ export interface AIModel {
     capabilities?: string[];
 }
 
-// All API Keys
+// Server-side credentials. Keep all values in environment variables.
+// An empty value disables that provider without breaking the model catalog.
 export const API_KEYS = {
-    OPENROUTER: "***REMOVED***",
-    FAL_AI: "***REMOVED***",
-    PERPLEXITY: "***REMOVED***",
-    CHATZ_AI: "***REMOVED***",
-    GOOGLE_AI: "***REMOVED***",
-    RUNWAY: "***REMOVED***",
-    INFIP: "***REMOVED***",
-    SERP_AI: "***REMOVED***",
-    GROK: "***REMOVED***",
-    HUGGINGFACE: "***REMOVED***",
-    DEEPSEEK: "***REMOVED***",
-    // Utility API Keys
-    IPGEOLOCATION: "***REMOVED***",
-    ALPHAVANTAGE: "***REMOVED***",
-    NEWS_API: "***REMOVED***",
-    EXCHANGERATE: "***REMOVED***",
-    PEXELS: "***REMOVED***",
+    OPENROUTER: process.env.OPENROUTER_API_KEY ?? "",
+    FAL_AI: process.env.FAL_API_KEY ?? process.env.FAL_AI_API_KEY ?? "",
+    PERPLEXITY: process.env.PERPLEXITY_API_KEY ?? "",
+    CHATZ_AI: process.env.CHATZ_API_KEY ?? "",
+    GOOGLE_AI: process.env.GOOGLE_AI_API_KEY ?? "",
+    RUNWAY: process.env.RUNWAY_API_KEY ?? "",
+    INFIP: process.env.INFIP_API_KEY ?? "",
+    SERP_AI: process.env.SERP_API_KEY ?? "",
+    GROK: process.env.XAI_API_KEY ?? process.env.GROK_API_KEY ?? "",
+    HUGGINGFACE: process.env.HF_TOKEN ?? process.env.HUGGINGFACE_API_KEY ?? "",
+    DEEPSEEK: process.env.DEEPSEEK_API_KEY ?? "",
+    // Utility API keys
+    IPGEOLOCATION: process.env.IPGEOLOCATION_API_KEY ?? "",
+    ALPHAVANTAGE: process.env.ALPHAVANTAGE_API_KEY ?? "",
+    NEWS_API: process.env.NEWS_API_KEY ?? "",
+    EXCHANGERATE: process.env.EXCHANGERATE_API_KEY ?? "",
+    PEXELS: process.env.PEXELS_API_KEY ?? "",
 };
 
 // Provider Configurations

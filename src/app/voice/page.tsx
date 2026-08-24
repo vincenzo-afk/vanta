@@ -6,9 +6,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Power, ArrowLeft, Settings, Hand, Zap, VolumeX, RotateCcw, Activity, Sparkles } from "lucide-react";
 import { SiriOrb } from "@/components/ui/siri-orb";
 import { VoiceSettingsPanel } from "@/components/ui/voice-settings-panel";
-import { useVoiceSettings, AI_VOICES, type AIVoiceName } from "@/contexts/voice-settings-context";
-import { getGeminiLiveService, ConnectionState, InputMode, VOICES, type VoiceName } from "@/lib/geminiLiveService";
-import { API_KEYS } from "@/lib/ai-config";
+import { useVoiceSettings, type AIVoiceName } from "@/contexts/voice-settings-context";
+import { getGeminiLiveService, ConnectionState, InputMode, type VoiceName } from "@/lib/geminiLiveService";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 
@@ -24,7 +23,7 @@ export default function VoiceAssistantPage() {
     const [isPushingTalk, setIsPushingTalk] = useState(false);
     const [audioLevel, setAudioLevel] = useState(0);
     const [currentThought, setCurrentThought] = useState('');
-    const [transcript, setTranscript] = useState('');
+    const [, setTranscript] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
 
     // Sync input mode with settings
@@ -41,9 +40,9 @@ export default function VoiceAssistantPage() {
 
     // Initialize service with API key
     useEffect(() => {
-        // Try environment variable first, then fallback to config
-        const apiKey = process.env.NEXT_PUBLIC_GOOGLE_AI_KEY || API_KEYS.GOOGLE_AI;
-        geminiServiceRef.current.setApiKey(apiKey);
+        // Gemini Live runs in the browser, so only use the explicitly configured
+        // public key. Never fall back to a server-side credential.
+        geminiServiceRef.current.setApiKey(process.env.NEXT_PUBLIC_GOOGLE_AI_KEY ?? "");
     }, []);
 
     // Handle connection
@@ -89,7 +88,7 @@ export default function VoiceAssistantPage() {
     }, [inputMode, isPushingTalk]);
 
     // Handle transcript updates from service
-    const handleTranscriptUpdate = useCallback((text: string, isUser: boolean, isThought: boolean) => {
+    const handleTranscriptUpdate = useCallback((text: string) => {
         setTranscript(prev => {
             const fullText = prev + text;
 
