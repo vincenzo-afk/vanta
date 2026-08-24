@@ -17,9 +17,10 @@ import { SettingsPanel } from "@/components/ui/settings-panel";
 import { ThinkingPanel } from "@/components/ui/thinking-panel";
 import { useThinkingStore } from "@/lib/useThinkingStore";
 import { useChatHistoryStore, type ChatAttachment } from "@/lib/useChatHistoryStore";
-import { buildMemoryContext, extractExplicitMemory } from "@/lib/memory";
+import { extractExplicitMemory } from "@/lib/memory";
 import { prepareAttachment } from "@/lib/attachment-utils";
 import type { ChatContent, ChatContentPart } from "@/lib/ai-types";
+import { useVectorStore } from "@/lib/useVectorStore";
 import { useImageGalleryStore } from "@/lib/useImageGalleryStore";
 import { AppSidebar } from "@/components/ui/app-sidebar";
 import {
@@ -140,9 +141,25 @@ export default function Home() {
     memories,
     addMemory,
   } = useChatHistoryStore();
+  const { replaceSource, search: searchVectors } = useVectorStore();
 
   // Image gallery store
   const { addImage } = useImageGalleryStore();
+
+  // Keep memory and profile notes indexed for semantic retrieval.
+  useEffect(() => {
+    const memoryIds = new Set(memories.map(memory => memory.id));
+    const indexedMemoryIds = new Set(
+      useVectorStore.getState().items
+        .filter(item => item.sourceType === 'memory')
+        .map(item => item.sourceId),
+    );
+    indexedMemoryIds.forEach(id => {
+      if (id !== 'profile' && !memoryIds.has(id)) useVectorStore.getState().removeSource('memory', id);
+    });
+    memories.forEach(memory => replaceSource('memory', memory.id, 'Saved memory', memory.content));
+    replaceSource('memory', 'profile', 'User profile', userSettings.moreAboutYou);
+  }, [memories, replaceSource, userSettings.moreAboutYou]);
 
   // Initialize session on mount
   useEffect(() => {
@@ -220,8 +237,21 @@ export default function Home() {
     const attachmentMetadata: ChatAttachment[] | undefined = files?.length
       ? files.map(file => ({ name: file.name, type: file.type, size: file.size }))
       : undefined;
-    const memoryContext = userSettings.memoryEnabled
-      ? buildMemoryContext(memories, userSettings.moreAboutYou)
+
+    // Index extracted document text for semantic retrieval during this request.
+    files?.forEach((file, index) => {
+      const part = attachmentParts[index];
+      if (part?.type === 'text' && part.text.trim()) {
+        const sourceId = `upload:${file.name}:${file.size}:${file.lastModified}`;
+        replaceSource('document', sourceId, file.name, part.text, file.type);
+      }
+    });
+
+    const memoryContext = userSettings.memoryEnabled && cleanMessage.trim()
+      ? searchVectors(cleanMessage, 6)
+        .map(match => `[${match.sourceType}] ${match.title}: ${match.content}`)
+        .join('\n\n')
+        .slice(0, 8000)
       : '';
 
     // Add user message

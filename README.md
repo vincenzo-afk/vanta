@@ -130,9 +130,9 @@ Open [***REMOVED***](***REMOVED***).
 
 ### Upload and memory behavior
 
-The composer accepts images and common document formats up to 8 MB. Images and PDFs are encoded only for the active request. Text documents are converted to a bounded text part in the browser. Raw attachment data is not written to local chat history; only file name, MIME type, and size metadata are persisted.
+The composer accepts images and common document formats up to 8 MB. Images and PDFs are encoded only for the active request. Text documents are converted to a bounded text part in the browser. Extracted text from uploaded documents is chunked, embedded locally, and stored in the persisted `vanta-vector-index` store for semantic retrieval. Raw binary attachment data is not written to chat history; only file name, MIME type, and size metadata are persisted there.
 
-`Remember that ...` and clear personal statements such as `I prefer concise answers` are saved as explicit memories when **Reference saved memories** is enabled. Profile notes entered under **Settings → Personalization → About you** are also included in the memory context. Saved memory records remain in the browser’s persisted Zustand store and can be removed individually or cleared together.
+`Remember that ...` and clear personal statements such as `I prefer concise answers` are saved as explicit memories when **Reference saved memories** is enabled. Profile notes entered under **Settings → Personalization → About you** are also embedded as a profile item. Saved memory records remain in the browser’s persisted Zustand store and can be removed individually or cleared together. At request time, Vanta retrieves the highest-scoring document and memory chunks for the user’s query and sends only that bounded context to the selected AI provider.
 
 
 Providers without configured credentials are skipped or return a clear configuration error; the static model catalog remains available.
@@ -265,6 +265,7 @@ vanta/
 - ✅ Explicit memory capture for user facts, with per-memory removal and clear-all controls in Settings.
 - ✅ Image, PDF, Word, Excel, PowerPoint, TXT, Markdown, CSV, JSON, XML, and HTML upload handling.
 - ✅ Capability-aware multimodal routing with readable text errors when a selected model cannot analyze an upload.
+- ✅ Custom local vector search over extracted document chunks and saved memory items using deterministic hashed embeddings and cosine similarity.
 - ✅ Automated lint, TypeScript, and production-build validation in GitHub Actions.
 
 ### Known limitations
@@ -275,6 +276,7 @@ vanta/
 - PDF attachments currently require a configured Google AI server key and a Gemini multimodal model; text-only or non-Google selections return an explanatory text error.
 - The repository contains no Docker, Kubernetes, or platform-specific deployment manifest.
 - The file-analysis route provides lightweight classification and preview behavior; it is not a full document parser.
+- Vector search is local and lexical/hash-based rather than a hosted neural embedding service; it requires no additional API key and is scoped to the browser’s persisted index.
 
 ## Testing and validation
 
