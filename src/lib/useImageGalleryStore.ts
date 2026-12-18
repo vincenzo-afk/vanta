@@ -39,7 +39,7 @@ export const useImageGalleryStore = create<ImageGalleryState>()(
                 };
 
                 set(state => ({
-                    images: [newImage, ...state.images],
+                    images: [newImage, ...state.images].slice(0, 30),
                 }));
 
                 return id;
@@ -62,7 +62,8 @@ export const useImageGalleryStore = create<ImageGalleryState>()(
         {
             name: 'vanta-image-gallery',
             partialize: (state) => ({
-                images: state.images.slice(0, 50), // Keep max 50 images
+                // localStorage holds ~5 MB; keep only a few recent images that fit.
+                images: state.images.filter(img => img.url.length < 1_200_000).slice(0, 6),
             }),
         }
     )

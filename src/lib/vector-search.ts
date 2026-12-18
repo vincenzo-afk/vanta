@@ -1,4 +1,4 @@
-export type VectorSourceType = 'document' | 'memory';
+export type VectorSourceType = 'document' | 'memory' | 'chat';
 
 export interface VectorIndexItem {
     id: string;

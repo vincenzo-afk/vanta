@@ -1,289 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
-import { API_KEYS, PREDEFINED_MODELS } from "@/lib/ai-config";
-import { HfInference } from "@huggingface/inference";
+import { API_KEYS } from "@/lib/ai-config";
 
-// Get image models
-const IMAGE_MODELS = PREDEFINED_MODELS.filter(m => m.type === "image");
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
-// GET: Get available image models
+// Free image model served by the Hugging Face Inference free tier.
+const IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell";
+
 export async function GET() {
-    return NextResponse.json({
-        success: true,
-        models: [
-            {
-                id: "vanta-imagent",
-                name: "Vanta Imagent",
-                provider: "huggingface",
-                providerName: "Hugging Face",
-                description: "High-quality AI image generation powered by Z-Image-Turbo",
-            },
-            ...IMAGE_MODELS.map(m => ({
-                id: m.id,
-                name: m.name,
-                provider: m.provider,
-                providerName: m.providerName,
-                description: m.description,
-            })),
-        ],
-        defaultModel: "vanta-imagent",
-    });
+    return NextResponse.json({ success: true, available: Boolean(API_KEYS.HUGGINGFACE), model: IMAGE_MODEL });
 }
 
-// Detect image style from prompt
-function detectImageStyle(prompt: string): string {
-    const lowerPrompt = prompt.toLowerCase();
-
-    if (lowerPrompt.includes("realistic") || lowerPrompt.includes("photo")) {
-        return "realistic";
-    }
-    if (lowerPrompt.includes("anime") || lowerPrompt.includes("manga")) {
-        return "anime";
-    }
-    if (lowerPrompt.includes("abstract") || lowerPrompt.includes("surreal")) {
-        return "abstract";
-    }
-    if (lowerPrompt.includes("digital art") || lowerPrompt.includes("concept art")) {
-        return "digital_art";
-    }
-
-    return "general";
-}
-
-// Enhance prompt for better results
-function enhancePrompt(prompt: string, style?: string): string {
-    let enhanced = prompt;
-
-    if (!prompt.toLowerCase().includes("quality") && !prompt.toLowerCase().includes("detailed")) {
-        enhanced += ", high quality, detailed";
-    }
-
-    switch (style) {
-        case "realistic":
-            enhanced += ", photorealistic, 8k, ultra detailed";
-            break;
-        case "anime":
-            enhanced += ", anime style, vibrant colors";
-            break;
-        case "digital_art":
-            enhanced += ", digital art, trending on artstation";
-            break;
-    }
-
-    return enhanced;
-}
-
-// Generate image using Hugging Face Inference SDK
-async function generateWithHuggingFace(prompt: string): Promise<{ url: string; base64?: string }> {
-    const HF_TOKEN = API_KEYS.HUGGINGFACE || process.env.HF_TOKEN;
-
-    if (!HF_TOKEN) {
-        throw new Error("HF_TOKEN is not configured");
-    }
-
-    const hf = new HfInference(HF_TOKEN);
-
-    try {
-        // Use textToImage with the specified model and provider
-        const result = await hf.textToImage({
-            model: "Tongyi-MAI/Z-Image-Turbo",
-            inputs: prompt,
-            provider: "fal-ai", // As requested by user
-        });
-
-        const imageBlob = result as unknown as Blob;
-        const arrayBuffer = await imageBlob.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
-        const mimeType = imageBlob.type || 'image/png';
-
-        return {
-            url: `data:${mimeType};base64,${base64}`,
-            base64: base64
-        };
-    } catch (error: unknown) {
-        console.error("HuggingFace Inference Error:", error);
-
-        // Fallback to standard inference if fal-ai provider fails
-        try {
-            console.log("Retrying with standard inference...");
-            const result = await hf.textToImage({
-                model: "Tongyi-MAI/Z-Image-Turbo",
-                inputs: prompt,
-            });
-
-            const imageBlob = result as unknown as Blob;
-            const arrayBuffer = await imageBlob.arrayBuffer();
-            const base64 = Buffer.from(arrayBuffer).toString('base64');
-            const mimeType = imageBlob.type || 'image/png';
-
-            return {
-                url: `data:${mimeType};base64,${base64}`,
-                base64: base64
-            };
-        } catch (retryError: unknown) {
-            const message = retryError instanceof Error ? retryError.message : "Unknown error";
-            throw new Error(`Image generation failed: ${message}`);
-        }
-    }
-}
-
-// Generate image using Fal.ai directly
-async function generateWithFalAi(prompt: string, model: string, imageSize: string) {
-    if (!API_KEYS.FAL_AI) {
-        throw new Error("FAL_API_KEY is not configured");
-    }
-
-    const response = await fetch(`https://fal.run/${model}`, {
-        method: "POST",
-        headers: {
-            "Authorization": `Key ${API_KEYS.FAL_AI}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-            prompt: prompt,
-            image_size: imageSize,
-            num_inference_steps: 4,
-            num_images: 1,
-        }),
-    });
-
-    if (!response.ok) {
-        const errorText = await response.text();
-        console.error("Fal.ai Image Error:", errorText);
-        throw new Error(`Image generation failed: ${response.status}`);
-    }
-
-    const result = await response.json();
-
-    if (result.images && result.images.length > 0) {
-        return {
-            url: result.images[0].url,
-            width: result.images[0].width,
-            height: result.images[0].height,
-        };
-    }
-
-    throw new Error("No image generated");
-}
-
-// POST: Generate image
 export async function POST(request: NextRequest) {
+    let prompt = "";
     try {
         const body = await request.json();
-        const { prompt, model, width, height, enhance = true } = body;
+        prompt = typeof body?.prompt === "string" ? body.prompt.trim().slice(0, 1000) : "";
+    } catch {
+        // handled below
+    }
+    if (!prompt) return NextResponse.json({ success: false, error: "Prompt is required" }, { status: 400 });
+    if (!API_KEYS.HUGGINGFACE) {
+        return NextResponse.json({ success: false, error: "Image generation is not configured. Add HF_TOKEN (a free Hugging Face token) to your environment." }, { status: 503 });
+    }
 
-        if (typeof prompt !== "string" || prompt.trim().length === 0) {
-            return NextResponse.json(
-                { error: "Prompt is required" },
-                { status: 400 }
-            );
+    try {
+        const response = await fetch(`https://router.huggingface.co/hf-inference/models/${IMAGE_MODEL}`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${API_KEYS.HUGGINGFACE}`, "Content-Type": "application/json", Accept: "image/jpeg" },
+            body: JSON.stringify({ inputs: prompt }),
+            signal: AbortSignal.timeout(110_000),
+        });
+        const type = response.headers.get("content-type") ?? "";
+        if (!response.ok || !type.startsWith("image/")) {
+            const detail = await response.text().catch(() => "");
+            throw new Error(`${response.status} ${detail.slice(0, 200)}`.trim());
         }
-
-        // Optionally enhance the prompt
-        let finalPrompt = prompt;
-        if (enhance) {
-            const style = detectImageStyle(prompt);
-            finalPrompt = enhancePrompt(prompt, style);
-        }
-
-        // Determine image size
-        let imageSize = "landscape_16_9";
-        if (width && height) {
-            if (width === height) {
-                imageSize = "square";
-            } else if (width > height) {
-                imageSize = "landscape_16_9";
-            } else {
-                imageSize = "portrait_9_16";
-            }
-        }
-
-        const selectedModel = model || "vanta-imagent";
-
-        // Use Vanta Imagent (HuggingFace with Z-Image-Turbo) as default
-        if (selectedModel === "vanta-imagent") {
-            try {
-                const result = await generateWithHuggingFace(finalPrompt);
-
-                return NextResponse.json({
-                    success: true,
-                    url: result.url,
-                    model: "vanta-imagent",
-                    modelName: "Vanta Imagent",
-                    provider: "huggingface",
-                    providerName: "Vanta AI",
-                    type: "image",
-                    prompt: prompt,
-                    timestamp: Date.now(),
-                });
-            } catch (hfError) {
-                console.error("HuggingFace failed, falling back to Fal.ai:", hfError);
-                // Fallback to Fal.ai
-                const result = await generateWithFalAi(finalPrompt, "fal-ai/flux/schnell", imageSize);
-
-                return NextResponse.json({
-                    success: true,
-                    url: result.url,
-                    width: result.width,
-                    height: result.height,
-                    model: "vanta-imagent",
-                    modelName: "Vanta Imagent",
-                    provider: "fal-ai",
-                    providerName: "Vanta AI",
-                    type: "image",
-                    prompt: prompt,
-                    timestamp: Date.now(),
-                });
-            }
-        }
-
-        // Use Fal.ai for other models
-        const modelInfo = IMAGE_MODELS.find(m => m.id === selectedModel) || {
-            id: selectedModel,
-            name: selectedModel.split("/").pop() || selectedModel,
-            provider: "fal",
-            providerName: "Fal.ai",
-        };
-
-        const result = await generateWithFalAi(finalPrompt, selectedModel, imageSize);
-
+        const base64 = Buffer.from(await response.arrayBuffer()).toString("base64");
         return NextResponse.json({
             success: true,
-            url: result.url,
-            width: result.width,
-            height: result.height,
-            model: selectedModel,
-            modelName: modelInfo.name,
-            provider: modelInfo.provider,
-            providerName: modelInfo.providerName,
-            type: "image",
-            prompt: prompt,
-            timestamp: Date.now(),
+            url: `data:${type};base64,${base64}`,
+            model: IMAGE_MODEL,
+            modelName: "FLUX.1 schnell",
         });
-
     } catch (error) {
-        console.error("Image generation error:", error);
-
-        // Check for rate limit errors
-        const errorMessage = error instanceof Error ? error.message : "Image generation failed";
-        const isRateLimit = errorMessage.includes("429") ||
-            errorMessage.toLowerCase().includes("rate limit") ||
-            errorMessage.toLowerCase().includes("quota exceeded");
-
-        if (isRateLimit) {
-            return NextResponse.json({
-                success: false,
-                content: "Today's free limit reached. Please try again tomorrow or upgrade your plan.",
-                error: "Today's free limit reached",
-                isRateLimit: true
-            });
-        }
-
-        return NextResponse.json(
-            {
-                success: false,
-                error: errorMessage
-            },
-            { status: 500 }
-        );
+        const message = error instanceof Error ? error.message : "Unknown error";
+        const limited = /429|quota|rate|credits/i.test(message);
+        return NextResponse.json({
+            success: false,
+            error: limited ? "The free image quota is used up for now. Please try again later." : `Image generation failed: ${message}`,
+        }, { status: limited ? 429 : 502 });
     }
 }

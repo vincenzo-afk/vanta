@@ -12,6 +12,8 @@ interface VectorState {
     items: VectorIndexItem[];
     replaceSource: (sourceType: VectorSourceType, sourceId: string, title: string, text: string, mimeType?: string) => void;
     removeSource: (sourceType: VectorSourceType, sourceId: string) => void;
+    /** Removes every source of a type whose id starts with the prefix. */
+    removeSourcePrefix: (sourceType: VectorSourceType, prefix: string) => void;
     search: (query: string, limit?: number) => VectorSearchMatch[];
     clear: () => void;
 }
@@ -36,6 +38,12 @@ export const useVectorStore = create<VectorState>()(
             removeSource: (sourceType, sourceId) => {
                 set(state => ({
                     items: state.items.filter(item => !(item.sourceType === sourceType && item.sourceId === sourceId)),
+                }));
+            },
+
+            removeSourcePrefix: (sourceType, prefix) => {
+                set(state => ({
+                    items: state.items.filter(item => !(item.sourceType === sourceType && item.sourceId.startsWith(prefix))),
                 }));
             },
 

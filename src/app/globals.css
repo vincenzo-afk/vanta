@@ -158,3 +158,54 @@
 .animate-float {
   animation: float 3s ease-in-out infinite;
 }
+/* ---------- Chat message typography ---------- */
+.prose-chat {
+  font-size: 15px;
+  line-height: 1.75;
+  color: rgb(229 229 229);
+  overflow-wrap: anywhere;
+}
+.prose-chat > :first-child { margin-top: 0; }
+.prose-chat > :last-child { margin-bottom: 0; }
+.prose-chat p { margin: 0.75em 0; }
+.prose-chat h1, .prose-chat h2, .prose-chat h3, .prose-chat h4 {
+  color: white;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 1.4em 0 0.6em;
+}
+.prose-chat h1 { font-size: 1.5em; }
+.prose-chat h2 { font-size: 1.3em; }
+.prose-chat h3 { font-size: 1.12em; }
+.prose-chat ul, .prose-chat ol { margin: 0.75em 0; padding-left: 1.5em; }
+.prose-chat ul { list-style: disc; }
+.prose-chat ol { list-style: decimal; }
+.prose-chat li { margin: 0.3em 0; }
+.prose-chat li::marker { color: rgb(163 163 163); }
+.prose-chat strong { color: white; font-weight: 600; }
+.prose-chat blockquote {
+  border-left: 3px solid rgb(139 92 246 / 0.5);
+  padding-left: 1em;
+  color: rgb(163 163 163);
+  margin: 1em 0;
+}
+.prose-chat hr { border-color: rgb(255 255 255 / 0.1); margin: 1.5em 0; }
+.prose-chat input[type="checkbox"] { margin-right: 0.4em; }
+
+/* Blinking caret at the end of a streaming answer */
+.streaming-cursor .prose-chat > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: rgb(196 181 253);
+  border-radius: 1px;
+  animation: vanta-blink 1s steps(2, start) infinite;
+}
+@keyframes vanta-blink { to { visibility: hidden; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .streaming-cursor .prose-chat > :last-child::after { animation: none; }
+}

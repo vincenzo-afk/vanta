@@ -1,7 +1,0 @@
-{
-  "name": "Vanta - Gemini Voice Assistant",
-  "description": "A highly intelligent, autonomous voice assistant powered by Gemini Live API, created by Vanta Group.",
-  "requestFramePermissions": [
-    "microphone"
-  ]
-}
