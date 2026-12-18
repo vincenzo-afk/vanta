@@ -36,6 +36,7 @@ export default function Home() {
 
   const { sessions, currentSessionId, setCurrentSession, newChat, settings } = useChatHistoryStore();
   const imageGeneration = useModelStore(s => s.imageGeneration);
+  const modelsMissing = useModelStore(s => s.loaded && !s.configured);
   const imageCount = useImageGalleryStore(s => s.images.length);
   const { pending, isBusy, send, stop, regenerate, editMessage } = useChat();
 
@@ -175,6 +176,16 @@ export default function Home() {
               <Image src="/logo.jpg" alt="Vanta" width={56} height={56} className="mb-5 rounded-full ring-1 ring-white/10" priority />
               <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{greeting(settings.nickname.trim())}</h1>
               <p className="mt-2 text-neutral-400">How can I help you today?</p>
+              {modelsMissing && (
+                <div role="alert" className="mt-6 max-w-xl rounded-2xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-left text-sm leading-relaxed text-amber-100">
+                  <p className="font-medium">No AI model is connected yet</p>
+                  <p className="mt-1 text-amber-100/80">
+                    Add a free <code className="rounded bg-black/30 px-1">OPENROUTER_API_KEY</code> (openrouter.ai/keys) or{" "}
+                    <code className="rounded bg-black/30 px-1">GOOGLE_AI_API_KEY</code> (aistudio.google.com/apikey) to{" "}
+                    <code className="rounded bg-black/30 px-1">.env.local</code>, then restart the server.
+                  </p>
+                </div>
+              )}
               <div className="mt-8 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
                 {SUGGESTIONS.map(s => (
                   <button

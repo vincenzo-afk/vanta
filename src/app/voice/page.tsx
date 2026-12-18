@@ -116,7 +116,8 @@ export default function VoiceAssistantPage() {
 
         service.onConnectionStateChange = (state) => {
             setConnectionState(state as ConnectionState);
-            if (state !== ConnectionState.ERROR) {
+            // Keep an error visible until the user connects again successfully.
+            if (state === ConnectionState.CONNECTED) {
                 setErrorMessage('');
             }
         };
@@ -129,7 +130,6 @@ export default function VoiceAssistantPage() {
 
         service.onError = (error: string) => {
             setErrorMessage(error);
-            console.error('[VoicePage] Error:', error);
         };
 
         return () => {

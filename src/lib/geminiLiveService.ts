@@ -22,7 +22,7 @@ const NOISE_THRESHOLD = 0.015; // RMS Threshold (Adjustable)
 const VAD_HANGOVER_FRAMES = 10; // How many frames to keep "open" after silence detected (approx 250ms)
 
 // Model - Using the native audio preview model that's confirmed to work
-const MODEL_NAME = 'gemini-2.5-flash-native-audio-preview-09-2025';
+const MODEL_NAME = process.env.NEXT_PUBLIC_GEMINI_LIVE_MODEL || 'gemini-2.5-flash-native-audio-preview-09-2025';
 
 // Voice types
 export type VoiceName = 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Aoede';
@@ -88,6 +88,7 @@ export class GeminiLiveService {
     private vadHangover: number = 0;
     private nextStartTime: number = 0;
     private apiKey: string = '';
+    private mediaStream: MediaStream | null = null;
 
     constructor() {
         // API key will be set via setApiKey
@@ -96,7 +97,6 @@ export class GeminiLiveService {
     public setApiKey(apiKey: string) {
         this.apiKey = apiKey;
         this.ai = new GoogleGenAI({ apiKey });
-        console.log('[VantaVoice] API Key set, length:', apiKey.length);
     }
 
     public setMuted(muted: boolean) {
@@ -105,16 +105,13 @@ export class GeminiLiveService {
 
     public async connect(voiceName: VoiceName = 'Kore') {
         if (!this.ai || !this.apiKey) {
-            console.error('[VantaVoice] API key not set');
-            this.onError?.('API key not configured');
+            this.onError?.('Voice mode needs a Gemini API key. Add NEXT_PUBLIC_GOOGLE_AI_KEY to .env.local and restart the app.');
             this.updateState(ConnectionState.ERROR);
             return;
         }
 
         try {
             this.updateState(ConnectionState.CONNECTING);
-            console.log('[VantaVoice] Starting connection with voice:', voiceName);
-            console.log('[VantaVoice] Using model:', MODEL_NAME);
 
             // 1. Setup Audio Input (Microphone) with Browser Noise Cancellation
             const stream = await navigator.mediaDevices.getUserMedia({
@@ -126,7 +123,7 @@ export class GeminiLiveService {
                     autoGainControl: true
                 }
             });
-            console.log('[VantaVoice] Microphone access granted');
+            this.mediaStream = stream;
 
             this.inputAudioContext = new (window.AudioContext || window.webkitAudioContext)({
                 sampleRate: INPUT_SAMPLE_RATE
@@ -157,27 +154,27 @@ export class GeminiLiveService {
             this.nextStartTime = this.outputAudioContext.currentTime;
 
             // 5. Connect to Gemini Live
-            console.log('[VantaVoice] Connecting to Gemini Live API...');
             this.session = await this.ai.live.connect({
                 model: MODEL_NAME,
                 callbacks: {
                     onopen: () => {
-                        console.log("[VantaVoice] Session connected");
                         this.updateState(ConnectionState.CONNECTED);
                     },
                     onmessage: (message: LiveServerMessage) => {
                         this.handleMessage(message);
                     },
-                    onerror: (e) => {
-                        console.error("[VantaVoice] Session error", e);
-                        this.onError?.(e instanceof Error ? e.message : 'Connection error');
-                        this.updateState(ConnectionState.ERROR);
-                        this.disconnect();
+                    onerror: (e: ErrorEvent | Error) => {
+                        this.onError?.(e?.message || 'Voice connection error');
+                        this.disconnect(ConnectionState.ERROR);
                     },
-                    onclose: () => {
-                        console.log("[VantaVoice] Session closed");
-                        this.updateState(ConnectionState.DISCONNECTED);
-                        this.disconnect();
+                    onclose: (e?: CloseEvent) => {
+                        // Code 1000 is a normal close; anything else carries the server's reason.
+                        if (e && e.code !== 1000 && e.reason) {
+                            this.onError?.(e.reason);
+                            this.disconnect(ConnectionState.ERROR);
+                        } else {
+                            this.disconnect();
+                        }
                     }
                 },
                 config: {
@@ -186,10 +183,7 @@ export class GeminiLiveService {
                         voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName } }
                     },
                     systemInstruction: systemInstruction,
-                    tools: [
-                        { googleSearch: {} },
-                        { googleMaps: {} }
-                    ],
+                    tools: [{ googleSearch: {} }],
                     outputAudioTranscription: {},
                 }
             });
@@ -229,15 +223,16 @@ export class GeminiLiveService {
                 // Send to Gemini
                 if (this.session) {
                     const blob = createPcmBlob(inputData);
-                    this.session.sendRealtimeInput({ media: blob });
+                    this.session.sendRealtimeInput({ audio: blob });
                 }
             };
 
         } catch (error: unknown) {
-            console.error("[VantaVoice] Connection failed:", error);
-            this.onError?.(error instanceof Error ? error.message : 'Connection failed');
-            this.updateState(ConnectionState.ERROR);
-            this.disconnect();
+            const message = error instanceof DOMException && error.name === 'NotAllowedError'
+                ? 'Microphone access was blocked. Allow the microphone in your browser and try again.'
+                : error instanceof Error ? error.message : 'Connection failed';
+            this.onError?.(message);
+            this.disconnect(ConnectionState.ERROR);
         }
     }
 
@@ -245,7 +240,6 @@ export class GeminiLiveService {
         try {
             // CRITICAL: Handle Interruption
             if (message.serverContent?.interrupted) {
-                console.log("[VantaVoice] Interruption signal received. Stopping playback.");
                 this.stopAudioPlayback();
             }
 
@@ -320,7 +314,7 @@ export class GeminiLiveService {
         this.activeSources.add(source);
     }
 
-    public disconnect() {
+    public disconnect(finalState: ConnectionState = ConnectionState.DISCONNECTED) {
         if (this.session) {
             try {
                 this.session.close();
@@ -343,17 +337,21 @@ export class GeminiLiveService {
             this.inputSource = null;
         }
 
+        // Release the microphone so the browser's recording indicator turns off.
+        this.mediaStream?.getTracks().forEach(track => track.stop());
+        this.mediaStream = null;
+
         if (this.inputAudioContext) {
-            this.inputAudioContext.close();
+            this.inputAudioContext.close().catch(() => undefined);
             this.inputAudioContext = null;
         }
 
         if (this.outputAudioContext) {
-            this.outputAudioContext.close();
+            this.outputAudioContext.close().catch(() => undefined);
             this.outputAudioContext = null;
         }
 
-        this.updateState(ConnectionState.DISCONNECTED);
+        this.updateState(finalState);
     }
 
     private updateState(state: ConnectionState) {

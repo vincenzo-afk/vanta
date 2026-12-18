@@ -148,7 +148,8 @@ async function searchDuckDuckGo(query: string): Promise<SearchResult[]> {
             Accept: "text/html,application/xhtml+xml",
         },
     });
-    if (!response.ok) throw new Error(`Free web search failed: HTTP ${response.status}`);
+    // DuckDuckGo answers automated requests it declines with HTTP 202 and no results.
+    if (response.status !== 200) throw new Error(`The free web search provider declined the request (HTTP ${response.status}).`);
     const html = await readLimitedText(response, MAX_SEARCH_HTML_BYTES);
     const results: SearchResult[] = [];
     const resultLink = /class=["'][^"']*result__a[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
